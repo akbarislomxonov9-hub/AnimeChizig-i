@@ -1,0 +1,6 @@
+{
+  "name": "Qo'l Sehri",
+  "description": "Qo'l harakatlarini aniqlaydigan 3D anime qishloq vayron qilish o'yini: sehrli doiralar, tutunli portlashlar, qahramon ovozlari va ixcham kamera.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
