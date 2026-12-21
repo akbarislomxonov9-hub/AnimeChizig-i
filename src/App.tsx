@@ -450,7 +450,7 @@ export default function App() {
         myClientId={myClientId}
         statusMessage={arenaStatusMsg}
         onClose={() => setArenaOpen(false)}
-        onRefresh={() => arenaClientRef.current?.send({ type: 'list_rooms' })}
+        onRefresh={() => arenaClientRef.current?.reconnectNow()}
         onCreateRoom={(serverName, hostName, fighterId) => {
           setArenaStatusMsg(null);
           arenaClientRef.current?.send({

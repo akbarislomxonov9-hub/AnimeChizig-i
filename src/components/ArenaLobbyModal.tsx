@@ -51,6 +51,7 @@ export function ArenaLobbyModal({
     const cleanName = playerName.trim() || 'Jangchi 1';
     const cleanSrv = serverName.trim() || `${cleanName} serveri`;
     onCreateRoom(cleanSrv, cleanName, selectedFighter);
+    setTab('list');
   };
 
   const handleConfirmJoin = () => {
@@ -219,8 +220,9 @@ export function ArenaLobbyModal({
                       {!isMine && !isLocked && !isPending && (
                         <button
                           type="button"
+                          disabled={!connected}
                           onClick={() => setJoiningRoomId(room.id)}
-                          className="comic-btn bg-[#0284c7] px-3 py-1.5 text-xs font-extrabold text-white cursor-pointer"
+                          className="comic-btn bg-[#0284c7] px-3 py-1.5 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer"
                         >
                           Tanlash
                         </button>
