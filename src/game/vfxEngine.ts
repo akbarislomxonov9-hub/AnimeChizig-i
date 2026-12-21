@@ -49,12 +49,13 @@ interface ShockRing {
 }
 
 interface ActiveProjectile {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   start: THREE.Vector3;
   target: THREE.Vector3;
   t: number;
   duration: number;
   spell: SpellDefinition;
+  noTumble?: boolean;
   onHit: (pos: THREE.Vector3) => void;
 }
 
@@ -636,66 +637,269 @@ export class VfxEngine {
       return;
     }
 
-    // 3. Traveling Giant Energy Sphere Projectiles (Hollow Purple, Spirit Bomb, Bijuu Bomb, Black Hole, Amaterasu, Ice Dragon, Flame Arrow, Rasengan)
-    const projMat = new THREE.MeshBasicMaterial({
-      color: spell.primaryColor,
-    });
-    const baseSize =
-      spell.id === 'spirit_bomb' || spell.id === 'bijuu_bomb'
-        ? 4.6
-        : spell.id === 'black_hole'
-          ? 3.8
-          : spell.id === 'hollow_purple'
-            ? 2.8
-            : spell.id === 'flame_arrow'
-              ? 1.6
-              : 1.9;
-    const projSize = baseSize * (0.82 + pScale * 0.72);
-    const projMesh = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(projSize, 2),
-      projMat,
-    );
-    addInkOutline(projMesh, 1.07, 0x160a24);
+    // 3. COMPLETELY DISTINCT 3D SIGNATURE VFX FOR EVERY REMAINING SPELL!
 
-    // Glowing halo ring around giant charged spheres!
-    if (pScale > 1.35 || spell.id === 'spirit_bomb' || spell.id === 'bijuu_bomb' || spell.id === 'black_hole') {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(projSize * 1.32, 0.35 * pScale, 8, 28),
+    // 3.1 Bijuu Bomb: Colossal horizontal chakra cannon beam shooting hand -> target!
+    if (spell.id === 'bijuu_bomb') {
+      const dist = Math.max(8, handWorldPos.distanceTo(target));
+      const beamGroup = new THREE.Group();
+      const mid = handWorldPos.clone().add(target).multiplyScalar(0.5);
+      beamGroup.position.copy(mid);
+      beamGroup.lookAt(target);
+
+      const core = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.4 * pScale, 3.2 * pScale, dist, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: '#14081c', transparent: true, opacity: 0.96 }),
+      );
+      core.rotation.x = Math.PI / 2;
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.4 * pScale, 6.8 * pScale, dist, 16, 1, true),
         new THREE.MeshBasicMaterial({
-          color: spell.secondaryColor,
+          color: '#ff2a5f',
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
         }),
       );
-      ring.rotation.x = Math.PI / 2;
-      projMesh.add(ring);
+      outer.rotation.x = Math.PI / 2;
+      beamGroup.add(core, outer);
+      this.group.add(beamGroup);
+
+      this.shockRings.push({
+        mesh: outer,
+        age: 0,
+        life: 0.65,
+        maxScale: 1.9,
+        isDome: false,
+      });
+      window.setTimeout(() => {
+        this.group.remove(beamGroup);
+        core.geometry.dispose();
+        (core.material as THREE.Material).dispose();
+        outer.geometry.dispose();
+      }, 680);
+
+      this.spawnShockRing(target, '#ff2a5f', scaledRadius * 1.65, true, 0.95);
+      this.spawnShockRing(target, '#14081c', scaledRadius * 2.0, false, 0.85);
+      this.spawnDenseSmokePlume(target, scaledSmoke, '#14081c', '#5b1e40', 1.8 * pScale, true);
+      this.spawnSparks(target, '#ff2a5f', '#ffd6ff', 52);
+      this.spawnCrater(target, scaledRadius * 0.85, false);
+      onImpact(target);
+      return;
     }
 
-    projMesh.position.copy(handWorldPos);
-    this.group.add(projMesh);
+    // 3.2 Amaterasu: Erupting curtain of jagged black-crimson eternal flame pillars!
+    if (spell.id === 'amaterasu') {
+      const pillarCount = 12;
+      for (let i = 0; i < pillarCount; i++) {
+        const ang = (i / pillarCount) * Math.PI * 2;
+        const r = (i % 2 === 0 ? 0.25 : 0.65) * scaledRadius * 0.55;
+        const h = (26 + (i % 3) * 14) * (0.85 + pScale * 0.25);
+        const flameGeo = new THREE.ConeGeometry(4.2 * pScale, h, 5);
+        const flameMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? '#0d0514' : '#9b111e',
+          transparent: true,
+          opacity: 0.94,
+        });
+        const pillar = new THREE.Mesh(flameGeo, flameMat);
+        pillar.position.set(
+          target.x + Math.cos(ang) * r,
+          target.y + h * 0.42,
+          target.z + Math.sin(ang) * r,
+        );
+        this.group.add(pillar);
+        this.shockRings.push({
+          mesh: pillar,
+          age: 0,
+          life: 1.05 + i * 0.04,
+          maxScale: 1.45,
+          isDome: false,
+        });
+      }
+      this.spawnShockRing(target, '#9b111e', scaledRadius * 1.35, false, 0.9);
+      this.spawnDenseSmokePlume(target, scaledSmoke, '#09030e', '#3b0a18', 1.65 * pScale, true);
+      this.spawnSparks(target, '#ff2e63', '#09030e', 44);
+      this.spawnCrater(target, scaledRadius * 0.72, false);
+      onImpact(target);
+      return;
+    }
+
+    // 3.3 Custom bespoke multi-part 3D projectiles for Hollow Purple, Black Hole, Flame Arrow, Ice Dragon, Rasengan & Spirit Bomb
+    const projGroup = new THREE.Group();
+    let noTumble = false;
+    let duration = 0.48;
+
+    if (spell.id === 'hollow_purple') {
+      const sz = 2.8 * (0.85 + pScale * 0.65);
+      const core = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(sz, 2),
+        new THREE.MeshBasicMaterial({ color: '#a855f7' }),
+      );
+      addInkOutline(core, 1.09, 0x1e0836);
+      const redOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(sz * 0.62, 14, 12),
+        new THREE.MeshBasicMaterial({ color: '#ff2e55' }),
+      );
+      redOrb.position.set(sz * 1.35, 0, 0);
+      const blueOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(sz * 0.62, 14, 12),
+        new THREE.MeshBasicMaterial({ color: '#00b4ff' }),
+      );
+      blueOrb.position.set(-sz * 1.35, 0, 0);
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(sz * 1.55, 0.28 * pScale, 8, 28),
+        new THREE.MeshBasicMaterial({ color: '#f3e8ff', transparent: true, opacity: 0.9 }),
+      );
+      projGroup.add(core, redOrb, blueOrb, arc);
+      duration = 0.46;
+    } else if (spell.id === 'black_hole') {
+      const sz = 4.0 * (0.82 + pScale * 0.62);
+      const horizon = new THREE.Mesh(
+        new THREE.SphereGeometry(sz, 20, 16),
+        new THREE.MeshBasicMaterial({ color: '#040108' }),
+      );
+      const disk = new THREE.Mesh(
+        new THREE.TorusGeometry(sz * 1.95, sz * 0.34, 8, 36),
+        new THREE.MeshBasicMaterial({ color: '#d946ef', transparent: true, opacity: 0.92 }),
+      );
+      disk.rotation.x = Math.PI * 0.44;
+      const lens = new THREE.Mesh(
+        new THREE.TorusGeometry(sz * 1.48, sz * 0.14, 8, 32),
+        new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.85 }),
+      );
+      projGroup.add(horizon, disk, lens);
+      duration = 0.62;
+    } else if (spell.id === 'flame_arrow') {
+      noTumble = true;
+      duration = 0.26;
+      const len = 18 * (0.85 + pScale * 0.35);
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45 * pScale, 0.62 * pScale, len, 8),
+        new THREE.MeshBasicMaterial({ color: '#ffae2b' }),
+      );
+      shaft.rotation.x = Math.PI / 2;
+      const head = new THREE.Mesh(
+        new THREE.ConeGeometry(2.1 * pScale, 5.8 * pScale, 6),
+        new THREE.MeshBasicMaterial({ color: '#fff3a0' }),
+      );
+      head.rotation.x = Math.PI / 2;
+      head.position.z = len * 0.56;
+      for (const s of [-1, 1]) {
+        const wing = new THREE.Mesh(
+          new THREE.BoxGeometry(4.2 * pScale, 0.25, 3.8 * pScale),
+          new THREE.MeshBasicMaterial({ color: '#ff4500' }),
+        );
+        wing.position.set(s * 2.2 * pScale, 0, -len * 0.4);
+        wing.rotation.y = s * -0.45;
+        projGroup.add(wing);
+      }
+      projGroup.add(shaft, head);
+      projGroup.lookAt(target);
+    } else if (spell.id === 'ice_dragon') {
+      noTumble = true;
+      duration = 0.52;
+      const s = 0.9 + pScale * 0.42;
+      const head = new THREE.Mesh(
+        new THREE.ConeGeometry(2.6 * s, 6.2 * s, 6),
+        new THREE.MeshBasicMaterial({ color: '#e0f2fe' }),
+      );
+      head.rotation.x = Math.PI / 2;
+      addInkOutline(head, 1.07, 0x0c4a6e);
+      projGroup.add(head);
+      for (const hs of [-1, 1]) {
+        const horn = new THREE.Mesh(
+          new THREE.ConeGeometry(0.55 * s, 3.8 * s, 5),
+          new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
+        );
+        horn.position.set(hs * 1.4 * s, 1.6 * s, -1.5 * s);
+        horn.rotation.set(-0.7, 0, hs * -0.35);
+        projGroup.add(horn);
+      }
+      for (let i = 1; i <= 7; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.OctahedronGeometry((2.1 - i * 0.2) * s, 0),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? '#7dd3fc' : '#bae6fd' }),
+        );
+        seg.position.set(Math.sin(i * 0.9) * 2.2 * s, Math.cos(i * 0.9) * 1.1 * s, -i * 3.1 * s);
+        projGroup.add(seg);
+      }
+      projGroup.lookAt(target);
+    } else if (spell.id === 'rasengan') {
+      const sz = 2.6 * (0.85 + pScale * 0.65);
+      const inner = new THREE.Mesh(
+        new THREE.SphereGeometry(sz, 18, 14),
+        new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.88 }),
+      );
+      for (let r = 0; r < 3; r++) {
+        const swirl = new THREE.Mesh(
+          new THREE.TorusGeometry(sz * (1.12 + r * 0.16), 0.26 * pScale, 8, 28),
+          new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 }),
+        );
+        swirl.rotation.set(r * 1.05, r * 0.82, 0);
+        projGroup.add(swirl);
+      }
+      projGroup.add(inner);
+      duration = 0.42;
+    } else {
+      // Spirit Bomb (Genki Dama): giant radiant sky-blue star sphere with 12 orbiting golden wisps!
+      const sz = 4.9 * (0.85 + pScale * 0.72);
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(sz, 22, 18),
+        new THREE.MeshBasicMaterial({ color: '#60a5fa' }),
+      );
+      const aura = new THREE.Mesh(
+        new THREE.SphereGeometry(sz * 1.18, 18, 14),
+        new THREE.MeshBasicMaterial({
+          color: '#e0f2fe',
+          transparent: true,
+          opacity: 0.45,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      projGroup.add(core, aura);
+      for (let w = 0; w < 12; w++) {
+        const a = (w / 12) * Math.PI * 2;
+        const wisp = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.65 * pScale, 0),
+          new THREE.MeshBasicMaterial({ color: '#fef08a' }),
+        );
+        wisp.position.set(
+          Math.cos(a) * sz * 1.48,
+          Math.sin(a * 2) * sz * 0.65,
+          Math.sin(a) * sz * 1.48,
+        );
+        projGroup.add(wisp);
+      }
+      duration = 0.68;
+    }
+
+    projGroup.position.copy(handWorldPos);
+    this.group.add(projGroup);
 
     this.projectiles.push({
-      mesh: projMesh,
+      mesh: projGroup,
       start: handWorldPos.clone(),
       target: target.clone(),
       t: 0,
-      duration: spell.id === 'flame_arrow' ? 0.28 : 0.48,
+      duration,
       spell,
+      noTumble,
       onHit: (pos) => {
-        this.spawnShockRing(pos, spell.primaryColor, scaledRadius * 1.35, true, 0.85);
-        this.spawnShockRing(pos, spell.secondaryColor, scaledRadius * 1.65, false, 0.7);
+        this.spawnShockRing(pos, spell.primaryColor, scaledRadius * 1.4, true, 0.88);
+        this.spawnShockRing(pos, spell.secondaryColor, scaledRadius * 1.78, false, 0.72);
         this.spawnDenseSmokePlume(
           pos,
           scaledSmoke,
           spell.smokeCoreColor,
           spell.smokeOuterColor,
-          1.25 * (0.8 + pScale * 0.28),
-          spell.id === 'flame_arrow' || spell.id === 'amaterasu' || spell.id === 'bijuu_bomb',
+          1.35 * (0.8 + pScale * 0.28),
+          spell.id === 'flame_arrow' || spell.id === 'amaterasu',
         );
-        this.spawnSparks(pos, spell.primaryColor, spell.secondaryColor, 38);
+        this.spawnSparks(pos, spell.primaryColor, spell.secondaryColor, 42);
         this.spawnCrater(
           pos,
-          scaledRadius * 0.72,
+          scaledRadius * 0.76,
           spell.id === 'hollow_purple' || spell.id === 'spirit_bomb' || spell.id === 'ice_dragon',
         );
         onImpact(pos);
@@ -744,6 +948,126 @@ export class VfxEngine {
     this.spawnDenseSmokePlume(target, 10, '#221b20', '#584a50', 0.72, false);
   }
 
+  /** Renders a blazing 3D katana cut line stretched cleanly from startWorld to endWorld! */
+  public spawnLineSlash(startWorld: THREE.Vector3, endWorld: THREE.Vector3) {
+    const dir = new THREE.Vector3().subVectors(endWorld, startWorld);
+    const len = Math.max(12, dir.length());
+    const mid = startWorld.clone().add(endWorld).multiplyScalar(0.5);
+
+    const slashGroup = new THREE.Group();
+    slashGroup.position.copy(mid);
+    slashGroup.lookAt(endWorld);
+
+    const outerGeo = new THREE.CylinderGeometry(2.6, 2.6, len, 8, 1, true);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: '#ff2442',
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const outer = new THREE.Mesh(outerGeo, outerMat);
+    outer.rotation.x = Math.PI / 2;
+
+    const coreGeo = new THREE.CylinderGeometry(0.85, 0.85, len * 1.02, 6, 1, true);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 1.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.rotation.x = Math.PI / 2;
+
+    slashGroup.add(outer, core);
+    this.group.add(slashGroup);
+
+    let age = 0;
+    const life = 0.42;
+    const step = () => {
+      age += 0.016;
+      const f = Math.min(1, age / life);
+      const scaleW = f < 0.25 ? 1 + f * 6.5 : Math.max(0.05, 2.62 * (1 - (f - 0.25) / 0.75));
+      outer.scale.set(scaleW, 1, scaleW);
+      core.scale.set(scaleW * 0.75, 1, scaleW * 0.75);
+      outerMat.opacity = 0.92 * (1 - f);
+      coreMat.opacity = 1.0 * (1 - f);
+      if (f < 1) {
+        requestAnimationFrame(step);
+      } else {
+        this.group.remove(slashGroup);
+        outerGeo.dispose();
+        outerMat.dispose();
+        coreGeo.dispose();
+        coreMat.dispose();
+      }
+    };
+    requestAnimationFrame(step);
+
+    // Burst sparks evenly along the full cut line
+    const sparkSamples = Math.min(9, Math.max(4, Math.floor(len / 85)));
+    for (let i = 0; i <= sparkSamples; i++) {
+      const pt = new THREE.Vector3().lerpVectors(startWorld, endWorld, i / sparkSamples);
+      this.spawnSparks(pt, '#ff2442', '#ffffff', 7);
+    }
+  }
+
+  /** Crisp glowing razor-cut seam spawned RIGHT at the exact 3D cut point on a sliced house or cliff! */
+  public spawnCutScar(hitPoint: THREE.Vector3, angleRad: number, width = 22) {
+    const scarGeo = new THREE.PlaneGeometry(width, 2.2);
+    const scarMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const scar = new THREE.Mesh(scarGeo, scarMat);
+    scar.position.copy(hitPoint);
+    scar.rotation.set(0, Math.random() * 0.4, angleRad);
+    this.group.add(scar);
+
+    const glowGeo = new THREE.PlaneGeometry(width * 1.16, 5.2);
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: '#ff2442',
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const glow = new THREE.Mesh(glowGeo, glowMat);
+    glow.position.copy(hitPoint);
+    glow.rotation.copy(scar.rotation);
+    this.group.add(glow);
+
+    this.spawnSparks(hitPoint, '#ff2442', '#ffffff', 16);
+
+    let age = 0;
+    const life = 0.65;
+    const step = () => {
+      age += 0.016;
+      const f = Math.min(1, age / life);
+      scar.scale.set(1 + f * 0.25, Math.max(0.08, 1 - f * 0.72), 1);
+      glow.scale.set(1 + f * 0.35, Math.max(0.08, 1 - f * 0.65), 1);
+      scarMat.opacity = 1 - f;
+      glowMat.opacity = 0.85 * (1 - f);
+      if (f < 1) {
+        requestAnimationFrame(step);
+      } else {
+        this.group.remove(scar);
+        this.group.remove(glow);
+        scarGeo.dispose();
+        scarMat.dispose();
+        glowGeo.dispose();
+        glowMat.dispose();
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
   public update(dt: number, elapsed: number) {
     // Update projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -751,14 +1075,24 @@ export class VfxEngine {
       p.t += dt / p.duration;
       if (p.t >= 1) {
         this.group.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        p.mesh.geometry.dispose();
+        p.mesh.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach((m) => m.dispose());
+          }
+        });
         p.onHit(p.target);
         this.projectiles.splice(i, 1);
       } else {
         p.mesh.position.lerpVectors(p.start, p.target, p.t);
-        p.mesh.rotation.y += dt * 14;
-        p.mesh.rotation.x += dt * 11;
+        if (p.noTumble) {
+          p.mesh.lookAt(p.target);
+          p.mesh.rotation.z += dt * 4.5;
+        } else {
+          p.mesh.rotation.y += dt * 14;
+          p.mesh.rotation.x += dt * 9;
+        }
         // Trail puff of dark smoke behind projectile
         if (Math.random() < 0.75) {
           this.spawnDenseSmokePlume(
@@ -766,7 +1100,7 @@ export class VfxEngine {
             1,
             p.spell.smokeCoreColor,
             p.spell.smokeOuterColor,
-            0.38,
+            0.48,
             p.spell.id === 'flame_arrow',
           );
         }

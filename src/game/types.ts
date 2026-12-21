@@ -14,7 +14,13 @@ export type SpellId =
   | 'susanoo_blade'
   | 'ice_dragon'
   | 'black_hole'
-  | 'bijuu_bomb';
+  | 'bijuu_bomb'
+  | 'titan_colossus'
+  | 'titan_inferno'
+  | 'titan_armor'
+  | 'bird_phoenix'
+  | 'bird_crows'
+  | 'bird_thunder';
 
 export type HandPoseId =
   | 'idle'
@@ -85,6 +91,8 @@ export interface HandDetectionState {
   moveForward: number;
   turnRate: number;
   slashSwipe: boolean;
+  swipeStart?: { x: number; y: number };
+  swipeEnd?: { x: number; y: number };
   chargeSignal: number;
   teleportGesture: boolean;
   leftHand: TrackedHandPose | null;

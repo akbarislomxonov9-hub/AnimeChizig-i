@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Lock, Plus, RefreshCw, Swords, Users, X } from 'lucide-react';
-import { FIGHTER_MAP, FIGHTERS } from '../game/fighters';
+import {
+  CharacterAppearance,
+  FIGHTER_MAP,
+  FIGHTERS,
+} from '../game/fighters';
 import { MatchRoomState, MatchRoomSummary } from '../game/arenaTypes';
+import { CharacterEditorPanel } from './CharacterEditorPanel';
 
 interface ArenaLobbyModalProps {
   open: boolean;
@@ -12,8 +17,18 @@ interface ArenaLobbyModalProps {
   statusMessage: string | null;
   onClose: () => void;
   onRefresh: () => void;
-  onCreateRoom: (serverName: string, hostName: string, fighterId: string) => void;
-  onRequestJoin: (roomId: string, guestName: string, fighterId: string) => void;
+  onCreateRoom: (
+    serverName: string,
+    hostName: string,
+    fighterId: string,
+    appearance: CharacterAppearance,
+  ) => void;
+  onRequestJoin: (
+    roomId: string,
+    guestName: string,
+    fighterId: string,
+    appearance: CharacterAppearance,
+  ) => void;
   onCancelJoin: (roomId: string) => void;
   onLeaveRoom: (roomId: string) => void;
 }
@@ -36,9 +51,20 @@ export function ArenaLobbyModal({
   const [serverName, setServerName] = useState('Kuchlilar Arenasi');
   const [playerName, setPlayerName] = useState('');
   const [selectedFighter, setSelectedFighter] = useState(FIGHTERS[0].id);
+  const [appearance, setAppearance] = useState<CharacterAppearance>({
+    ...FIGHTERS[0].defaultAppearance,
+  });
   const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const currentFighterDef = FIGHTER_MAP[selectedFighter] ?? FIGHTERS[0];
+
+  const handleSelectFighter = (fighterId: string) => {
+    setSelectedFighter(fighterId);
+    const f = FIGHTER_MAP[fighterId] ?? FIGHTERS[0];
+    setAppearance({ ...f.defaultAppearance });
+  };
 
   const isHostWaiting =
     currentRoom && currentRoom.host.id === myClientId && currentRoom.status !== 'locked';
@@ -50,14 +76,14 @@ export function ArenaLobbyModal({
   const handleCreate = () => {
     const cleanName = playerName.trim() || 'Jangchi 1';
     const cleanSrv = serverName.trim() || `${cleanName} serveri`;
-    onCreateRoom(cleanSrv, cleanName, selectedFighter);
+    onCreateRoom(cleanSrv, cleanName, selectedFighter, appearance);
     setTab('list');
   };
 
   const handleConfirmJoin = () => {
     if (!joiningRoomId) return;
     const cleanName = playerName.trim() || 'Jangchi 2';
-    onRequestJoin(joiningRoomId, cleanName, selectedFighter);
+    onRequestJoin(joiningRoomId, cleanName, selectedFighter, appearance);
     setJoiningRoomId(null);
   };
 
@@ -264,7 +290,7 @@ export function ArenaLobbyModal({
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setSelectedFighter(f.id)}
+                      onClick={() => handleSelectFighter(f.id)}
                       className={`border-2 border-[#141923] p-2 text-left transition-colors cursor-pointer ${
                         active ? 'bg-[#141923] text-[#f8f6f0]' : 'bg-[#fdfbf6] text-[#141923] hover:bg-[#efeadd]'
                       }`}
@@ -283,6 +309,13 @@ export function ArenaLobbyModal({
                   );
                 })}
               </div>
+
+              <CharacterEditorPanel
+                fighter={currentFighterDef}
+                appearance={appearance}
+                onChange={setAppearance}
+              />
+
               <button
                 type="button"
                 onClick={handleConfirmJoin}
@@ -336,7 +369,7 @@ export function ArenaLobbyModal({
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setSelectedFighter(f.id)}
+                      onClick={() => handleSelectFighter(f.id)}
                       className={`border-2 border-[#141923] p-2 text-left transition-colors cursor-pointer ${
                         active ? 'bg-[#141923] text-[#f8f6f0]' : 'bg-[#fdfbf6] text-[#141923] hover:bg-[#efeadd]'
                       }`}
@@ -355,6 +388,12 @@ export function ArenaLobbyModal({
                   );
                 })}
               </div>
+
+              <CharacterEditorPanel
+                fighter={currentFighterDef}
+                appearance={appearance}
+                onChange={setAppearance}
+              />
 
               <button
                 type="button"

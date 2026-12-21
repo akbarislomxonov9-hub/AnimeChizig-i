@@ -161,7 +161,17 @@ export default function App() {
           const isHost = room.host.id === myClientIdRef.current;
           const me = isHost ? room.host : room.guest;
           const opp = isHost ? room.guest : room.host;
-          engine.enterArenaMode(opp.fighterId, me.x, me.z, me.yaw, opp.x, opp.z, opp.yaw);
+          engine.enterArenaMode(
+            opp.fighterId,
+            opp.appearance,
+            opp.name,
+            me.x,
+            me.z,
+            me.yaw,
+            opp.x,
+            opp.z,
+            opp.yaw,
+          );
         }
         return;
       }
@@ -177,13 +187,23 @@ export default function App() {
       }
       if (msg.type === 'attack_event') {
         setCurrentRoom(msg.room);
-        if (msg.event.attackerId !== myClientIdRef.current) {
+        const ev = msg.event;
+        const iAmAttacker = ev.attackerId === myClientIdRef.current;
+        if (!iAmAttacker) {
           engine.triggerRemoteAttack(
-            msg.event.spellId,
-            msg.event.targetX,
-            msg.event.targetZ,
-            msg.event.powerScale,
-            msg.event.attackerName,
+            ev.spellId,
+            ev.targetX,
+            ev.targetZ,
+            ev.powerScale,
+            ev.attackerName,
+          );
+        }
+        if (ev.damage > 0 && ev.knockbackForce > 0) {
+          engine.applyArenaKnockback(
+            !iAmAttacker,
+            ev.knockbackX,
+            ev.knockbackZ,
+            ev.knockbackForce,
           );
         }
         return;
@@ -451,22 +471,24 @@ export default function App() {
         statusMessage={arenaStatusMsg}
         onClose={() => setArenaOpen(false)}
         onRefresh={() => arenaClientRef.current?.reconnectNow()}
-        onCreateRoom={(serverName, hostName, fighterId) => {
+        onCreateRoom={(serverName, hostName, fighterId, appearance) => {
           setArenaStatusMsg(null);
           arenaClientRef.current?.send({
             type: 'create_room',
             serverName,
             hostName,
             fighterId,
+            appearance,
           });
         }}
-        onRequestJoin={(roomId, guestName, fighterId) => {
+        onRequestJoin={(roomId, guestName, fighterId, appearance) => {
           setArenaStatusMsg('So‘rov yuborildi — server egasi tasdiqlashini kuting...');
           arenaClientRef.current?.send({
             type: 'request_join',
             roomId,
             guestName,
             fighterId,
+            appearance,
           });
         }}
         onCancelJoin={(roomId) => {

@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
-import { FIGHTER_MAP, FIGHTERS } from './src/game/fighters.ts';
+import { FIGHTER_MAP, FIGHTERS, sanitizeAppearance } from './src/game/fighters.ts';
 import type {
   ClientToServerMsg,
   MatchRoomState,
@@ -175,6 +175,7 @@ async function startServer() {
             id: clientId,
             name: cleanText(msg.hostName, 'O‘yinchi 1', 20),
             fighterId: fighter.id,
+            appearance: sanitizeAppearance(msg.appearance, fighter.id),
             hp: fighter.maxHp,
             maxHp: fighter.maxHp,
             x: 0,
@@ -227,6 +228,7 @@ async function startServer() {
           guestId: clientId,
           guestName: cleanText(msg.guestName, 'O‘yinchi 2', 20),
           guestFighterId: fighter.id,
+          guestAppearance: sanitizeAppearance(msg.appearance, fighter.id),
           requestedAt: Date.now(),
         };
         room.pendingRequest = req;
@@ -287,6 +289,7 @@ async function startServer() {
           id: req.guestId,
           name: req.guestName,
           fighterId: guestFighter.id,
+          appearance: sanitizeAppearance(req.guestAppearance, guestFighter.id),
           hp: guestFighter.maxHp,
           maxHp: guestFighter.maxHp,
           x: 0,
@@ -336,14 +339,27 @@ async function startServer() {
         const tx = Math.max(-68, Math.min(68, Number(msg.targetX) || 0));
         const tz = Math.max(-68, Math.min(68, Number(msg.targetZ) || 0));
 
-        // Server-authoritative distance check & damage calculation
+        // Server-authoritative distance check, damage & knockback launch vector
         const dist = Math.hypot(defender.x - tx, defender.z - tz);
         const hitRadius = 18 + clampedPower * 4.5;
         let damage = 0;
+        let knockbackX = 0;
+        let knockbackZ = 0;
+        let knockbackForce = 0;
         if (dist <= hitRadius) {
           const falloff = Math.max(0.45, 1 - dist / (hitRadius * 1.4));
           damage = Math.round(fighter.attackDmg * (0.75 + clampedPower * 0.42) * falloff);
           defender.hp = Math.max(0, defender.hp - damage);
+          let dx = defender.x - tx;
+          let dz = defender.z - tz;
+          if (Math.hypot(dx, dz) < 0.5) {
+            dx = defender.x - attacker.x;
+            dz = defender.z - attacker.z;
+          }
+          const norm = Math.max(0.01, Math.hypot(dx, dz));
+          knockbackX = dx / norm;
+          knockbackZ = dz / norm;
+          knockbackForce = Math.round(28 + clampedPower * 14);
         }
 
         const event = {
@@ -356,6 +372,9 @@ async function startServer() {
           targetZ: tz,
           damage,
           powerScale: clampedPower,
+          knockbackX,
+          knockbackZ,
+          knockbackForce,
           timestamp: now,
         };
 

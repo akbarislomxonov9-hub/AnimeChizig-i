@@ -8,9 +8,15 @@ import {
 } from './villageBuilder';
 import { createFirstPersonHands, FirstPersonHandsController } from './firstPersonHands';
 import { VfxEngine } from './vfxEngine';
+import { SummonEngine } from './summonEngine';
 import { AnimeSoundEngine } from './soundEngine';
 import { SPELL_MAP } from './spells';
-import { FIGHTER_MAP, FIGHTERS } from './fighters';
+import { CharacterAppearance, FIGHTER_MAP, FIGHTERS } from './fighters';
+import {
+  buildCharacterAvatar,
+  CharacterAvatarRig,
+  disposeCharacterAvatar,
+} from './characterBuilder';
 import {
   CameraViewMode,
   HandDetectionState,
@@ -31,35 +37,37 @@ interface CameraPreset {
 
 const CAMERA_PRESETS: Record<CameraViewMode, CameraPreset> = {
   valley: {
-    pos: new THREE.Vector3(10, 26, 94),
-    yaw: 0.08,
-    pitch: -0.07,
-    eyeOffset: 15.5,
+    pos: new THREE.Vector3(24, 96, 460),
+    yaw: 0.04,
+    pitch: -0.1,
+    eyeOffset: 54,
     label: 'Vodiy',
   },
   aerial: {
-    pos: new THREE.Vector3(-88, 96, 108),
-    yaw: -0.62,
-    pitch: -0.45,
-    eyeOffset: 74,
+    pos: new THREE.Vector3(-340, 320, 480),
+    yaw: -0.58,
+    pitch: -0.42,
+    eyeOffset: 260,
     label: 'Yuqori',
   },
   courtyard: {
-    pos: new THREE.Vector3(4, 10.5, 56),
-    yaw: 0.04,
-    pitch: 0.05,
-    eyeOffset: 6.2,
+    pos: new THREE.Vector3(12, 34, 210),
+    yaw: 0.02,
+    pitch: 0.06,
+    eyeOffset: 26,
     label: 'Yo‘l',
   },
 };
 
 export const TELEPORT_LANDMARKS: TeleportLandmark[] = [
-  { id: 'castle', nameUz: "Qal'a", x: 0, z: 10, yaw: 0, pitch: 0.08, eyeOffset: 8.5 },
-  { id: 'plaza', nameUz: 'Markaz', x: 6, z: 58, yaw: 0.05, pitch: 0.02, eyeOffset: 7.5 },
-  { id: 'torii', nameUz: 'Torii', x: 2, z: 112, yaw: 0.02, pitch: 0.04, eyeOffset: 8.0 },
-  { id: 'west', nameUz: "G'arbiy Bozor", x: -94, z: 22, yaw: -1.1, pitch: -0.02, eyeOffset: 9.0 },
-  { id: 'east', nameUz: 'Sharqiy Qadamjo', x: 96, z: 20, yaw: 1.08, pitch: -0.02, eyeOffset: 9.0 },
-  { id: 'ridge', nameUz: "Tog' Cho'qqisi", x: -175, z: -78, yaw: -1.15, pitch: -0.26, eyeOffset: 24 },
+  { id: 'castle', nameUz: "Qal'a", x: 0, z: -20, yaw: 0, pitch: 0.14, eyeOffset: 30 },
+  { id: 'plaza', nameUz: 'Markaz', x: 18, z: 220, yaw: 0.03, pitch: 0.04, eyeOffset: 28 },
+  { id: 'torii', nameUz: 'Torii', x: 8, z: 540, yaw: 0.01, pitch: 0.05, eyeOffset: 32 },
+  { id: 'west', nameUz: "G'arbiy Shahar", x: -420, z: 80, yaw: -1.15, pitch: -0.04, eyeOffset: 42 },
+  { id: 'east', nameUz: 'Sharqiy Shahar', x: 430, z: 60, yaw: 1.15, pitch: -0.04, eyeOffset: 42 },
+  { id: 'north', nameUz: 'Shimoliy Qal’a', x: 0, z: -560, yaw: 0, pitch: -0.08, eyeOffset: 46 },
+  { id: 'south', nameUz: 'Janubiy Vodiy', x: 0, z: 740, yaw: 0, pitch: 0.04, eyeOffset: 48 },
+  { id: 'ridge', nameUz: "Tog' Cho'qqisi", x: -640, z: -320, yaw: -1.1, pitch: -0.22, eyeOffset: 110 },
 ];
 
 export class HandsImpactEngine {
@@ -72,6 +80,7 @@ export class HandsImpactEngine {
   private village: VillageWorld;
   private hands: FirstPersonHandsController;
   private vfx: VfxEngine;
+  private summons: SummonEngine;
   public readonly sound = new AnimeSoundEngine();
 
   private pmremGenerator: THREE.PMREMGenerator;
@@ -121,6 +130,11 @@ export class HandsImpactEngine {
   private lastSwipeX = 0;
   private lastSwipeY = 0;
   private swipeAccum = 0;
+  private leftDragDist = 0;
+  private isDraggingLook = false;
+  private isDrawingSlash = false;
+  private slashStartX = 0;
+  private slashStartY = 0;
   private swipeSlashCooldown = 0;
   private aimWorldTarget = new THREE.Vector3(0, 2, -6);
 
@@ -144,15 +158,22 @@ export class HandsImpactEngine {
   private aimReticleMesh: THREE.Mesh;
   private teleportBeacon: THREE.Group;
 
-  // 1v1 Multiplayer Arena state
+  // 1v1 Multiplayer Arena state & realistic customizable 3D opponent + knockback physics
   private inArenaMode = false;
   private arenaRingMesh: THREE.Mesh;
   private opponentGroup: THREE.Group;
-  private opponentBodyMat: THREE.MeshToonMaterial;
-  private opponentAuraMat: THREE.MeshBasicMaterial;
+  private opponentRig: CharacterAvatarRig | null = null;
   private opponentTargetPos = new THREE.Vector3(0, 0, -26);
   private opponentTargetYaw = Math.PI;
+  private opponentPrevPos = new THREE.Vector3(0, 0, -26);
   private lastArenaMovePush = 0;
+  private playerKnockVel = new THREE.Vector3();
+  private playerAirY = 0;
+  private playerKnockTilt = 0;
+  private oppKnockVel = new THREE.Vector3();
+  private oppAirY = 0;
+  private oppKnockSpin = 0;
+  private oppDustTimer = 0;
   private onArenaMove: ((x: number, z: number, yaw: number) => void) | null = null;
   private onArenaAttack:
     | ((spellId: SpellId, targetX: number, targetZ: number, powerScale: number) => void)
@@ -206,35 +227,35 @@ export class HandsImpactEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#95c4ee');
-    // Light atmospheric perspective so colossal houses & distant mountains stay crisp across 1200m!
-    this.scene.fog = new THREE.FogExp2('#c8dff2', 0.00165);
+    // Wide atmospheric perspective so all 10x mega-districts & titanic mountains stay crisp across 4000m!
+    this.scene.fog = new THREE.FogExp2('#c8dff2', 0.00046);
 
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
 
-    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 1650);
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 8000);
     this.scene.add(this.camera);
 
     const hemi = new THREE.HemisphereLight('#a6d1ff', '#6c8a47', 1.15);
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight('#fff2d2', 1.65);
-    sun.position.set(132, 192, 114);
+    sun.position.set(420, 620, 380);
     sun.castShadow = !this.isSoftwareGl;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -195;
-    sun.shadow.camera.right = 195;
-    sun.shadow.camera.top = 195;
-    sun.shadow.camera.bottom = -195;
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 520;
+    sun.shadow.camera.left = -720;
+    sun.shadow.camera.right = 720;
+    sun.shadow.camera.top = 720;
+    sun.shadow.camera.bottom = -720;
+    sun.shadow.camera.near = 40;
+    sun.shadow.camera.far = 1950;
     sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.025;
+    sun.shadow.normalBias = 0.04;
     this.scene.add(sun);
 
     const rim = new THREE.DirectionalLight('#a8d8ff', 0.55);
-    rim.position.set(-120, 72, -165);
+    rim.position.set(-420, 260, -520);
     this.scene.add(rim);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -246,6 +267,9 @@ export class HandsImpactEngine {
 
     this.vfx = new VfxEngine();
     this.scene.add(this.vfx.group);
+
+    this.summons = new SummonEngine(this.vfx);
+    this.scene.add(this.summons.group);
 
     const ringGeo = new THREE.RingGeometry(2.1, 2.85, 32);
     ringGeo.rotateX(-Math.PI / 2);
@@ -305,34 +329,8 @@ export class HandsImpactEngine {
     this.arenaRingMesh.visible = false;
     this.scene.add(this.arenaRingMesh);
 
+    // Opponent container (populated with real customizable 3D anime fighter on arena entry)
     this.opponentGroup = new THREE.Group();
-    this.opponentBodyMat = new THREE.MeshToonMaterial({ color: 0xff2b4a });
-    const oppSkinMat = new THREE.MeshToonMaterial({ color: 0xf4c9a8 });
-    const oppTorso = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.75, 4.4, 8), this.opponentBodyMat);
-    oppTorso.position.y = 3.2;
-    this.opponentGroup.add(oppTorso);
-    const oppHead = new THREE.Mesh(new THREE.SphereGeometry(1.25, 12, 10), oppSkinMat);
-    oppHead.position.y = 6.3;
-    this.opponentGroup.add(oppHead);
-    const oppAuraGeo = new THREE.RingGeometry(2.6, 3.6, 28);
-    oppAuraGeo.rotateX(-Math.PI / 2);
-    this.opponentAuraMat = new THREE.MeshBasicMaterial({
-      color: 0xffae2b,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const oppAura = new THREE.Mesh(oppAuraGeo, this.opponentAuraMat);
-    oppAura.position.y = 0.25;
-    this.opponentGroup.add(oppAura);
-    const oppLeftArm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.5, 0.65), this.opponentBodyMat);
-    oppLeftArm.position.set(-1.9, 4.1, 0.8);
-    oppLeftArm.rotation.x = -0.6;
-    const oppRightArm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.5, 0.65), this.opponentBodyMat);
-    oppRightArm.position.set(1.9, 4.1, 0.8);
-    oppRightArm.rotation.x = -0.6;
-    this.opponentGroup.add(oppLeftArm, oppRightArm);
     this.opponentGroup.visible = false;
     this.scene.add(this.opponentGroup);
 
@@ -352,8 +350,18 @@ export class HandsImpactEngine {
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerUp);
+    window.addEventListener('blur', this.handleWindowBlur);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
   }
+
+  private handleWindowBlur = () => {
+    this.pointerDown = false;
+    this.isDraggingLook = false;
+    this.isDrawingSlash = false;
+    this.leftDragDist = 0;
+    this.keys.clear();
+  };
 
   private handleContextMenu = (e: MouseEvent) => {
     e.preventDefault();
@@ -392,23 +400,31 @@ export class HandsImpactEngine {
     this.lastSwipeX = e.clientX;
     this.lastSwipeY = e.clientY;
 
-    if (e.buttons === 2) {
-      this.playerYaw -= dx * 0.0055;
+    // While drawing a razor cut line (right-drag, Shift+left-drag, or slashMode), keep the line taut until release!
+    if (this.isDrawingSlash) {
+      this.updateAimFromEvent(e.clientX, e.clientY);
+      return;
+    }
+
+    // Normal left-drag (no Shift, outside slash/teleport):
+    // Drag RIGHT (dx > 0) -> turn RIGHT (+yaw), Drag LEFT (dx < 0) -> turn LEFT (-yaw)!
+    if (this.pointerDown && !this.slashMode && !this.teleportMode) {
+      this.playerYaw += dx * 0.006;
       this.playerPitch = THREE.MathUtils.clamp(this.playerPitch - dy * 0.004, -0.58, 0.35);
+
+      this.leftDragDist += Math.hypot(dx, dy);
+      if (this.leftDragDist > 12 && !this.isDraggingLook) {
+        this.isDraggingLook = true;
+        this.chargingSpellId = null;
+        this.chargeProgress = 0;
+        this.chargePower = 1.0;
+        this.sound.updateChargeHum(false, 0);
+      }
+      this.updateAimFromEvent(e.clientX, e.clientY);
       return;
     }
 
     this.updateAimFromEvent(e.clientX, e.clientY);
-
-    // Swipe slicing ONLY when slashMode is active (so holding mouse lets sphere grow HUGE!)
-    if (this.pointerDown && this.slashMode) {
-      this.swipeAccum += Math.hypot(dx, dy);
-      if (this.swipeAccum > 38 && this.swipeSlashCooldown <= 0) {
-        this.swipeAccum = 0;
-        this.swipeSlashCooldown = 0.08;
-        this.performSlashAtAim(Math.atan2(dy, dx));
-      }
-    }
   };
 
   private handlePointerDown = (e: PointerEvent) => {
@@ -416,28 +432,73 @@ export class HandsImpactEngine {
     this.lastSwipeX = e.clientX;
     this.lastSwipeY = e.clientY;
     this.swipeAccum = 0;
-    if (e.button !== 0) return;
+    this.leftDragDist = 0;
+    this.isDraggingLook = false;
+    this.isDrawingSlash = false;
+
+    const startLineSlash =
+      e.button === 2 || (e.button === 0 && (this.slashMode || e.shiftKey));
+    if (!startLineSlash && e.button !== 0) return;
+
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unsupported
+    }
 
     this.updateAimFromEvent(e.clientX, e.clientY);
     this.pointerDown = true;
 
-    if (this.teleportMode) {
+    if (this.teleportMode && e.button === 0) {
       this.teleportToAim();
       return;
     }
 
-    if (this.slashMode) {
-      this.performSlashAtAim(0.35);
+    if (startLineSlash) {
+      this.isDrawingSlash = true;
+      this.slashStartX = e.clientX;
+      this.slashStartY = e.clientY;
+      this.chargingSpellId = null;
+      this.chargeProgress = 0;
+      this.chargePower = 1.0;
+      this.sound.updateChargeHum(false, 0);
     } else {
       this.startCharging(this.activeSpellId);
     }
   };
 
-  private handlePointerUp = () => {
+  private handlePointerUp = (e?: PointerEvent) => {
+    if (e) {
+      try {
+        if (this.renderer.domElement.hasPointerCapture(e.pointerId)) {
+          this.renderer.domElement.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
     if (this.pointerDown) {
+      const wasDraggingLook = this.isDraggingLook;
+      const wasDrawingSlash = this.isDrawingSlash;
+      const endX = e ? e.clientX : this.lastSwipeX;
+      const endY = e ? e.clientY : this.lastSwipeY;
       this.pointerDown = false;
-      // Release the GIANT sphere only when the user lets go!
-      if (!this.slashMode && !this.teleportMode && this.chargingSpellId) {
+      this.isDraggingLook = false;
+      this.isDrawingSlash = false;
+      this.leftDragDist = 0;
+
+      if (wasDrawingSlash) {
+        const lineLen = Math.hypot(endX - this.slashStartX, endY - this.slashStartY);
+        if (lineLen >= 10) {
+          this.performLineSlash(this.slashStartX, this.slashStartY, endX, endY);
+        } else {
+          this.performSlashAtAim(0.35);
+        }
+        return;
+      }
+
+      // Release the GIANT sphere only when the user held/clicked without dragging to turn!
+      if (!wasDraggingLook && !this.slashMode && !this.teleportMode && this.chargingSpellId) {
         this.releaseSpell(this.chargingSpellId, this.chargePower);
       }
     }
@@ -466,15 +527,15 @@ export class HandsImpactEngine {
       const hits = this.raycaster.intersectObjects(targets, true);
       if (hits.length > 0) {
         this._hit.copy(hits[0].point);
-        this._hit.x = THREE.MathUtils.clamp(this._hit.x, -340, 340);
-        this._hit.z = THREE.MathUtils.clamp(this._hit.z, -340, 340);
+        this._hit.x = THREE.MathUtils.clamp(this._hit.x, -1500, 1500);
+        this._hit.z = THREE.MathUtils.clamp(this._hit.z, -1500, 1500);
         found = true;
       }
     }
 
     if (!found && this.raycaster.ray.intersectPlane(this.groundPlane, this._hit)) {
-      this._hit.x = THREE.MathUtils.clamp(this._hit.x, -340, 340);
-      this._hit.z = THREE.MathUtils.clamp(this._hit.z, -340, 340);
+      this._hit.x = THREE.MathUtils.clamp(this._hit.x, -1500, 1500);
+      this._hit.z = THREE.MathUtils.clamp(this._hit.z, -1500, 1500);
       this._hit.y = groundHeightAt(this._hit.x, this._hit.z);
       found = true;
     }
@@ -503,6 +564,242 @@ export class HandsImpactEngine {
     this.shakeIntensity = Math.min(1.5, this.shakeIntensity + 0.45);
   }
 
+  private screenPointToWorld(clientX: number, clientY: number, fallbackDist = 360): THREE.Vector3 {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this._ndc.set(ndcX, ndcY);
+    this.raycaster.setFromCamera(this._ndc, this.camera);
+
+    const hit = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.groundPlane, hit)) {
+      const dist = hit.distanceTo(this.camera.position);
+      if (dist < 1400) {
+        hit.x = THREE.MathUtils.clamp(hit.x, -1500, 1500);
+        hit.z = THREE.MathUtils.clamp(hit.z, -1500, 1500);
+        hit.y = groundHeightAt(hit.x, hit.z) + 18;
+        return hit;
+      }
+    }
+    return this.camera.position.clone().addScaledVector(this.raycaster.ray.direction, fallbackDist);
+  }
+
+  private distPointToSegment2D(
+    px: number,
+    py: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+  ): number {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const wx = px - x1;
+    const wy = py - y1;
+    const lenSq = vx * vx + vy * vy;
+    const t = lenSq > 0.0001 ? THREE.MathUtils.clamp((wx * vx + wy * vy) / lenSq, 0, 1) : 0;
+    const cx = x1 + vx * t;
+    const cy = y1 + vy * t;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  /**
+   * Surgical raycast line slice: casts 36 exact 3D rays strictly along (x1, y1) -> (x2, y2).
+   * ONLY the exact building, cliff/mountain, tree, or entity physically touched by the drawn line is sliced,
+   * leaving nearby untouched objects 100% intact!
+   */
+  public performLineSlash(x1: number, y1: number, x2: number, y2: number) {
+    this.camera.updateMatrixWorld();
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const w = rect.width || window.innerWidth;
+    const h = rect.height || window.innerHeight;
+    const angleRad = Math.atan2(y2 - y1, x2 - x1);
+
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    camRight.y = 0;
+    if (camRight.lengthSq() < 0.001) camRight.set(1, 0, 0);
+    camRight.normalize();
+    const swipeSign = x2 >= x1 ? 1 : -1;
+    const sliceWorldDirX = camRight.x * swipeSign;
+    const sliceWorldDirZ = camRight.z * swipeSign;
+
+    // Build exact mesh->owner lookup maps for active destructibles
+    const targetGroups: THREE.Object3D[] = [];
+    const buildingOwner = new Map<THREE.Object3D, (typeof this.village.buildings)[number]>();
+    const cliffOwner = new Map<THREE.Object3D, (typeof this.village.cliffs)[number]>();
+    const treeOwner = new Map<THREE.Object3D, (typeof this.village.trees)[number]>();
+
+    this.village.buildings.forEach((b) => {
+      if (b.destroyed) return;
+      targetGroups.push(b.group);
+      b.group.traverse((obj) => buildingOwner.set(obj, b));
+    });
+    this.village.cliffs.forEach((c) => {
+      if (c.sliced) return;
+      targetGroups.push(c.group);
+      c.group.traverse((obj) => cliffOwner.set(obj, c));
+    });
+    this.village.trees.forEach((t) => {
+      if (t.destroyed) return;
+      targetGroups.push(t.group);
+      t.group.traverse((obj) => treeOwner.set(obj, t));
+    });
+
+    const hitBuildings = new Map<(typeof this.village.buildings)[number], THREE.Vector3>();
+    const hitCliffs = new Map<(typeof this.village.cliffs)[number], THREE.Vector3>();
+    const hitTrees = new Map<(typeof this.village.trees)[number], THREE.Vector3>();
+
+    let firstHitWorld: THREE.Vector3 | null = null;
+    let lastHitWorld: THREE.Vector3 | null = null;
+
+    // 36 precise rays strictly along the exact drawn line segment!
+    const samples = 36;
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      const sx = x1 + (x2 - x1) * t;
+      const sy = y1 + (y2 - y1) * t;
+      const ndcX = ((sx - rect.left) / w) * 2 - 1;
+      const ndcY = -((sy - rect.top) / h) * 2 + 1;
+      this._ndc.set(ndcX, ndcY);
+      this.raycaster.setFromCamera(this._ndc, this.camera);
+
+      if (targetGroups.length === 0) continue;
+      const hits = this.raycaster.intersectObjects(targetGroups, true);
+      if (hits.length === 0) continue;
+
+      const hit = hits[0];
+      const hp = hit.point.clone();
+      if (!firstHitWorld) firstHitWorld = hp;
+      lastHitWorld = hp;
+
+      const b = buildingOwner.get(hit.object);
+      if (b && !hitBuildings.has(b)) {
+        hitBuildings.set(b, hp);
+        continue;
+      }
+      const c = cliffOwner.get(hit.object);
+      if (c && !hitCliffs.has(c)) {
+        hitCliffs.set(c, hp);
+        continue;
+      }
+      const tr = treeOwner.get(hit.object);
+      if (tr && !hitTrees.has(tr)) {
+        hitTrees.set(tr, hp);
+      }
+    }
+
+    // Blazing 3D cut ribbon directly between exact start & end world points!
+    const startWorld = firstHitWorld ?? this.screenPointToWorld(x1, y1, 320);
+    const endWorld = lastHitWorld ?? this.screenPointToWorld(x2, y2, 320);
+    this.vfx.spawnLineSlash(startWorld, endWorld);
+
+    let slicedCount = 0;
+    let hitAny = false;
+
+    // 1. Slice ONLY buildings physically touched by the drawn line — right at hitPoint!
+    hitBuildings.forEach((hitPoint, b) => {
+      b.hp = 0;
+      b.destroyed = true;
+      b.sliced = true;
+      b.sliceDirX = sliceWorldDirX;
+      b.sliceDirZ = sliceWorldDirZ;
+      hitAny = true;
+      slicedCount++;
+
+      this.vfx.spawnCutScar(hitPoint, angleRad, Math.max(18, b.radius * 1.45));
+      this.vfx.spawnBuildingDebris(
+        hitPoint,
+        b.roofColor,
+        b.wallColor,
+        b.isCastle ? 32 : 14,
+        1.35,
+      );
+      this.vfx.spawnDenseSmokePlume(
+        hitPoint,
+        b.isCastle ? 18 : 8,
+        '#1b1720',
+        '#5b4b52',
+        b.isCastle ? 1.35 : 0.85,
+        false,
+      );
+    });
+
+    // 2. Slice ONLY mountains/cliffs physically touched by the drawn line!
+    hitCliffs.forEach((hitPoint, c) => {
+      c.sliced = true;
+      c.slideDirX = sliceWorldDirX;
+      c.slideDirZ = sliceWorldDirZ;
+      hitAny = true;
+      slicedCount++;
+      this.vfx.spawnCutScar(hitPoint, angleRad, Math.max(28, c.radius * 1.3));
+      this.vfx.spawnDenseSmokePlume(hitPoint, 24, '#232024', '#6d625a', 1.75, false);
+      this.vfx.spawnBuildingDebris(hitPoint, 0xbfa382, 0x6ea04a, 20, 1.45);
+    });
+
+    // 3. Chop ONLY trees physically touched by the drawn line!
+    hitTrees.forEach((hitPoint, tr) => {
+      tr.destroyed = true;
+      tr.fallDirX = sliceWorldDirX;
+      tr.fallDirZ = sliceWorldDirZ;
+      hitAny = true;
+      slicedCount++;
+      this.vfx.spawnSparks(hitPoint, '#ff2442', '#ffffff', 10);
+    });
+
+    // 4. Launch entities ONLY if the line actually crosses right over them (tight 14px tolerance)!
+    this.village.entities.forEach((e) => {
+      if (e.kind === 'bird') return;
+      const p = e.position.clone().add(new THREE.Vector3(0, 4, 0)).project(this.camera);
+      if (p.z < -1 || p.z > 1) return;
+      const sx = rect.left + (p.x * 0.5 + 0.5) * w;
+      const sy = rect.top + (-p.y * 0.5 + 0.5) * h;
+      const d = this.distPointToSegment2D(sx, sy, x1, y1, x2, y2);
+      if (d <= 14) {
+        e.scattered = true;
+        e.state = 'launched';
+        e.vel.set(sliceWorldDirX * 42, 24 + Math.random() * 12, sliceWorldDirZ * 42);
+        hitAny = true;
+      }
+    });
+
+    this.sound.playSwipeSlash();
+    window.setTimeout(() => {
+      this.sound.playSwipeSlash();
+    }, 95);
+
+    this.castKick = 1.0;
+    this.shakeIntensity = Math.min(2.6, this.shakeIntensity + 0.9 + Math.min(1.2, slicedCount * 0.14));
+    this.fovKick = Math.min(10, this.fovKick + 4.8);
+
+    if (this.inArenaMode && this.onArenaAttack) {
+      const midWorld = startWorld.clone().add(endWorld).multiplyScalar(0.5);
+      this.onArenaAttack('crimson_slash', midWorld.x, midWorld.z, 2.0);
+    }
+
+    if (hitAny) {
+      this.comboCount += Math.max(1, slicedCount);
+      const stats = this.getStats();
+      const milestone = Math.floor(stats.pct / 25) * 25;
+      if (milestone >= 25 && milestone > this.lastMilestone) {
+        this.lastMilestone = milestone;
+        this.sound.playMilestoneChime();
+      }
+    }
+
+    this.impactCounter++;
+    this.currentImpact = {
+      id: this.impactCounter,
+      style: 'crimson_cyan',
+      kanji: '斬!!',
+      spellNameUz: slicedCount > 0 ? `Aniq Kesildi! (${slicedCount} ta)` : 'Qizil Kesish!',
+      animeTitle: 'Fukuma Mizushi · Kai',
+      voiceLine: 'Kai!',
+      accentColor: '#ff2442',
+    };
+    this.impactClearTimer = 1.1;
+    this.pushHud(true);
+  }
+
   public setArenaCallbacks(
     onMove: (x: number, z: number, yaw: number) => void,
     onAttack: (spellId: SpellId, targetX: number, targetZ: number, powerScale: number) => void,
@@ -513,6 +810,8 @@ export class HandsImpactEngine {
 
   public enterArenaMode(
     opponentFighterId: string,
+    opponentAppearance: CharacterAppearance | null | undefined,
+    opponentName: string,
     myX: number,
     myZ: number,
     myYaw: number,
@@ -532,11 +831,25 @@ export class HandsImpactEngine {
     this.playerPitch = 0.04;
     this.eyeHeightOffset = 8.2;
     this.targetEyeOffset = 8.2;
+    this.playerKnockVel.set(0, 0, 0);
+    this.playerAirY = 0;
+    this.playerKnockTilt = 0;
+    this.oppKnockVel.set(0, 0, 0);
+    this.oppAirY = 0;
+    this.oppKnockSpin = 0;
 
-    this.opponentBodyMat.color.set(oppFighter.color);
-    this.opponentAuraMat.color.set(oppFighter.accentColor);
+    // Rebuild opponent's exact realistic 3D anime fighter & custom face
+    if (this.opponentRig) {
+      this.opponentGroup.remove(this.opponentRig.root);
+      disposeCharacterAvatar(this.opponentRig);
+      this.opponentRig = null;
+    }
+    this.opponentRig = buildCharacterAvatar(oppFighter, opponentAppearance, opponentName);
+    this.opponentGroup.add(this.opponentRig.root);
+
     const oy = groundHeightAt(oppX, oppZ);
     this.opponentTargetPos.set(oppX, oy, oppZ);
+    this.opponentPrevPos.set(oppX, oy, oppZ);
     this.opponentTargetYaw = oppYaw;
     this.opponentGroup.position.set(oppX, oy, oppZ);
     this.opponentGroup.rotation.y = oppYaw;
@@ -555,12 +868,38 @@ export class HandsImpactEngine {
     this.inArenaMode = false;
     this.opponentGroup.visible = false;
     this.arenaRingMesh.visible = false;
+    this.playerKnockVel.set(0, 0, 0);
+    this.playerAirY = 0;
+    this.playerKnockTilt = 0;
+    this.oppKnockVel.set(0, 0, 0);
+    this.oppAirY = 0;
+    this.oppKnockSpin = 0;
     this.pushHud(true);
   }
 
   public updateOpponentState(x: number, z: number, yaw: number) {
     this.opponentTargetPos.set(x, groundHeightAt(x, z), z);
     this.opponentTargetYaw = yaw;
+  }
+
+  /** Dramatic anime knockback: launches the hit fighter flying through the air! */
+  public applyArenaKnockback(hitIsMe: boolean, dirX: number, dirZ: number, force: number) {
+    const clampedForce = Math.max(18, Math.min(92, force));
+    if (hitIsMe) {
+      this.playerKnockVel.set(dirX * clampedForce, clampedForce * 0.48 + 11, dirZ * clampedForce);
+      this.playerKnockTilt = 0.34;
+      this.shakeIntensity = Math.min(3.4, this.shakeIntensity + 1.8);
+      this.fovKick = Math.min(18, this.fovKick + 12);
+      const pPos = new THREE.Vector3(this.playerX, groundHeightAt(this.playerX, this.playerZ) + 2, this.playerZ);
+      this.vfx.spawnDenseSmokePlume(pPos, 12, '#475569', '#e2e8f0', 0.9, false);
+    } else {
+      this.oppKnockVel.set(dirX * clampedForce, clampedForce * 0.56 + 13, dirZ * clampedForce);
+      this.oppKnockSpin = 9.5;
+      this.oppAirY = Math.max(this.oppAirY, 0.35);
+      const oPos = this.opponentGroup.position.clone().add(new THREE.Vector3(0, 3.2, 0));
+      this.vfx.spawnDenseSmokePlume(oPos, 14, '#334155', '#f8fafc', 1.0, false);
+      this.vfx.spawnSparks(oPos, '#ffae2b', '#ffffff', 16);
+    }
   }
 
   public triggerRemoteAttack(
@@ -574,16 +913,15 @@ export class HandsImpactEngine {
     const target = new THREE.Vector3(targetX, groundHeightAt(targetX, targetZ), targetZ);
     const origin = this.opponentGroup.position.clone().add(new THREE.Vector3(0, 4.5, 0));
     this.sound.playImpact(spell);
-    this.vfx.fireSpellEffect(
-      spell,
-      origin,
-      target,
-      (hitPos) => {
-        this.applyDestruction(hitPos, spell.blastRadius * (0.85 + powerScale * 0.45), spellId, powerScale);
-        this.shakeIntensity = Math.min(2.4, this.shakeIntensity + 0.75);
-      },
-      powerScale,
-    );
+    const onRemoteHit = (hitPos: THREE.Vector3) => {
+      this.applyDestruction(hitPos, spell.blastRadius * (0.85 + powerScale * 0.45), spellId, powerScale);
+      this.shakeIntensity = Math.min(2.8, this.shakeIntensity + 0.9);
+    };
+    if (this.summons.isSummonSpell(spellId)) {
+      this.summons.spawn(spell, target, powerScale, onRemoteHit);
+    } else {
+      this.vfx.fireSpellEffect(spell, origin, target, onRemoteHit, powerScale);
+    }
     this.impactCounter++;
     this.currentImpact = {
       id: this.impactCounter,
@@ -626,8 +964,8 @@ export class HandsImpactEngine {
       this.playerZ,
     );
 
-    const tx = THREE.MathUtils.clamp(x, -305, 305);
-    const tz = THREE.MathUtils.clamp(z, -305, 305);
+    const tx = THREE.MathUtils.clamp(x, -1500, 1500);
+    const tz = THREE.MathUtils.clamp(z, -1500, 1500);
     const toGround = groundHeightAt(tx, tz);
     const toPos = new THREE.Vector3(tx, toGround + 2.5, tz);
 
@@ -724,6 +1062,8 @@ export class HandsImpactEngine {
   }
 
   public applyHandDetection(state: HandDetectionState) {
+    const prevActive = this.webcamActive;
+    const prevLabel = this.handGestureLabel;
     this.webcamActive = state.active && state.handCount > 0;
     this.webcamAimX = state.aimX;
     this.webcamAimY = state.aimY;
@@ -758,13 +1098,24 @@ export class HandsImpactEngine {
     if (state.slashSwipe) {
       if (this.teleportMode) {
         this.teleportToAim();
+      } else if (state.swipeStart && state.swipeEnd) {
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        const sx = rect.left + state.swipeStart.x * rect.width;
+        const sy = rect.top + state.swipeStart.y * rect.height;
+        const ex = rect.left + state.swipeEnd.x * rect.width;
+        const ey = rect.top + state.swipeEnd.y * rect.height;
+        this.performLineSlash(sx, sy, ex, ey);
       } else {
         this.performSlashAtAim(Math.random() * 1.4 - 0.7);
       }
     }
 
+    let changed = prevActive !== this.webcamActive || prevLabel !== this.handGestureLabel;
     if (state.detectedGesture && state.detectedGesture !== this.activeSpellId) {
       this.activeSpellId = state.detectedGesture;
+      changed = true;
+    }
+    if (changed) {
       this.pushHud(true);
     }
   }
@@ -807,18 +1158,17 @@ export class HandsImpactEngine {
       this.onArenaAttack(id, target.x, target.z, finalPower);
     }
 
-    this.vfx.fireSpellEffect(
-      spell,
-      this._handPos,
-      target,
-      (hitPos) => {
-        this.applyDestruction(hitPos, scaledRadius, id, finalPower);
-        this.shakeIntensity = Math.min(2.8, this.shakeIntensity + 0.8 + finalPower * 0.45);
-        this.fovKick = Math.min(14, 4.5 + finalPower * 2.2);
-        this.comboCount++;
-      },
-      finalPower,
-    );
+    const onCastHit = (hitPos: THREE.Vector3) => {
+      this.applyDestruction(hitPos, scaledRadius, id, finalPower);
+      this.shakeIntensity = Math.min(3.2, this.shakeIntensity + 0.85 + finalPower * 0.48);
+      this.fovKick = Math.min(15, 4.8 + finalPower * 2.4);
+      this.comboCount++;
+    };
+    if (this.summons.isSummonSpell(id)) {
+      this.summons.spawn(spell, target, finalPower, onCastHit);
+    } else {
+      this.vfx.fireSpellEffect(spell, this._handPos, target, onCastHit, finalPower);
+    }
 
     this.impactCounter++;
     this.currentImpact = {
@@ -1070,7 +1420,7 @@ export class HandsImpactEngine {
 
     this.playerYaw += turnInput * 1.55 * dt;
 
-    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 64 : 34;
+    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 165 : 88;
     const sinY = Math.sin(this.playerYaw);
     const cosY = Math.cos(this.playerYaw);
 
@@ -1080,30 +1430,146 @@ export class HandsImpactEngine {
       const nr = moveR / Math.max(1, walkLen);
       this.playerX += (sinY * nf + cosY * nr) * speed * dt;
       this.playerZ += (-cosY * nf + sinY * nr) * speed * dt;
-      const bound = this.inArenaMode ? 62 : 305;
+      const bound = this.inArenaMode ? 62 : 1550;
       this.playerX = THREE.MathUtils.clamp(this.playerX, -bound, bound);
       this.playerZ = THREE.MathUtils.clamp(this.playerZ, -bound, bound);
 
       this.isWalking = true;
-      this.walkBobPhase += dt * (speed > 45 ? 12 : 8.5);
+      this.walkBobPhase += dt * (speed > 110 ? 12 : 8.5);
       this.footstepTimer -= dt;
       if (this.footstepTimer <= 0) {
-        this.footstepTimer = speed > 45 ? 0.25 : 0.38;
+        this.footstepTimer = speed > 110 ? 0.25 : 0.38;
         this.sound.playFootstep(isPointOnRoad(this.playerX, this.playerZ));
       }
     } else {
       this.isWalking = false;
     }
 
-    // Real-time 1v1 opponent avatar smooth interpolation & throttled player sync (~10 Hz)
+    // Player flying knockback physics when hit by opponent spell
+    if (this.playerAirY > 0 || this.playerKnockVel.lengthSq() > 0.25) {
+      this.playerX += this.playerKnockVel.x * dt;
+      this.playerZ += this.playerKnockVel.z * dt;
+      this.playerAirY += this.playerKnockVel.y * dt;
+      this.playerKnockVel.y -= 36 * dt;
+      this.playerKnockVel.x *= Math.exp(-2.6 * dt);
+      this.playerKnockVel.z *= Math.exp(-2.6 * dt);
+
+      const bound = this.inArenaMode ? 62 : 1550;
+      if (Math.abs(this.playerX) > bound) {
+        this.playerX = THREE.MathUtils.clamp(this.playerX, -bound, bound);
+        this.playerKnockVel.x *= -0.4;
+      }
+      if (Math.abs(this.playerZ) > bound) {
+        this.playerZ = THREE.MathUtils.clamp(this.playerZ, -bound, bound);
+        this.playerKnockVel.z *= -0.4;
+      }
+      if (this.playerAirY <= 0) {
+        this.playerAirY = 0;
+        if (Math.abs(this.playerKnockVel.y) > 9) {
+          this.shakeIntensity = Math.min(2.6, this.shakeIntensity + 1.1);
+          this.vfx.spawnDenseSmokePlume(
+            new THREE.Vector3(this.playerX, groundHeightAt(this.playerX, this.playerZ) + 0.8, this.playerZ),
+            10,
+            '#64748b',
+            '#f1f5f9',
+            0.85,
+            false,
+          );
+        }
+        this.playerKnockVel.y = 0;
+        this.playerKnockVel.x *= 0.45;
+        this.playerKnockVel.z *= 0.45;
+      }
+    }
+    this.playerKnockTilt = THREE.MathUtils.damp(this.playerKnockTilt, 0, 5.2, dt);
+
+    // Real-time 1v1 opponent avatar animation, flying knockback tumble & throttled sync (~10 Hz)
     if (this.inArenaMode) {
-      this.opponentGroup.position.lerp(this.opponentTargetPos, 1 - Math.exp(-10 * dt));
+      if (this.oppAirY > 0 || this.oppKnockVel.lengthSq() > 0.35) {
+        this.opponentGroup.position.x += this.oppKnockVel.x * dt;
+        this.opponentGroup.position.z += this.oppKnockVel.z * dt;
+        this.opponentGroup.position.x = THREE.MathUtils.clamp(this.opponentGroup.position.x, -62, 62);
+        this.opponentGroup.position.z = THREE.MathUtils.clamp(this.opponentGroup.position.z, -62, 62);
+        this.oppAirY += this.oppKnockVel.y * dt;
+        this.oppKnockVel.y -= 36 * dt;
+        this.oppKnockVel.x *= Math.exp(-2.4 * dt);
+        this.oppKnockVel.z *= Math.exp(-2.4 * dt);
+
+        this.oppDustTimer -= dt;
+        if (this.oppDustTimer <= 0) {
+          this.oppDustTimer = 0.06;
+          this.vfx.spawnDenseSmokePlume(
+            this.opponentGroup.position.clone().add(new THREE.Vector3(0, 2.2, 0)),
+            3,
+            '#cbd5e1',
+            '#ffffff',
+            0.6,
+            false,
+          );
+        }
+
+        if (this.oppAirY <= 0) {
+          this.oppAirY = 0;
+          this.oppKnockVel.y = 0;
+          this.oppKnockVel.x *= 0.35;
+          this.oppKnockVel.z *= 0.35;
+          this.oppKnockSpin = 0;
+          this.vfx.spawnDenseSmokePlume(
+            this.opponentGroup.position.clone().add(new THREE.Vector3(0, 0.8, 0)),
+            12,
+            '#475569',
+            '#e2e8f0',
+            0.95,
+            false,
+          );
+        }
+        this.opponentGroup.position.y =
+          groundHeightAt(this.opponentGroup.position.x, this.opponentGroup.position.z) + this.oppAirY;
+      } else {
+        this.opponentGroup.position.lerp(this.opponentTargetPos, 1 - Math.exp(-10 * dt));
+      }
+
       this.opponentGroup.rotation.y = THREE.MathUtils.damp(
         this.opponentGroup.rotation.y,
         this.opponentTargetYaw,
         10,
         dt,
       );
+
+      // Animate opponent limbs (idle breathing / walking stride / airborne knockback tumble)
+      if (this.opponentRig) {
+        const moveDist = this.opponentGroup.position.distanceTo(this.opponentPrevPos);
+        this.opponentPrevPos.copy(this.opponentGroup.position);
+        const moving = moveDist > 0.04;
+        const rig = this.opponentRig;
+
+        if (this.oppAirY > 0.05) {
+          rig.bodyPivot.rotation.x -= this.oppKnockSpin * dt;
+          rig.leftArm.rotation.x = -2.1;
+          rig.rightArm.rotation.x = -1.7;
+          rig.leftLeg.rotation.x = 0.65;
+          rig.rightLeg.rotation.x = -0.45;
+        } else {
+          rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, 0, 10, dt);
+          if (moving) {
+            const stride = Math.sin(this.elapsed * 11) * 0.65;
+            rig.leftLeg.rotation.x = stride;
+            rig.rightLeg.rotation.x = -stride;
+            rig.leftArm.rotation.x = -stride * 0.7;
+            rig.rightArm.rotation.x = stride * 0.7;
+            rig.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 11)) * 0.25;
+          } else {
+            const breath = Math.sin(this.elapsed * 2.8) * 0.08;
+            rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
+            rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
+            rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, -0.35 + breath, 8, dt);
+            rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.35 - breath, 8, dt);
+            rig.bodyPivot.position.y = breath * 1.1;
+          }
+        }
+        rig.auraRing.rotation.z = this.elapsed * 1.4;
+      }
+
       this.arenaRingMesh.rotation.z = this.elapsed * 0.25;
       const nowMs = performance.now();
       if (nowMs - this.lastArenaMovePush > 100 && this.onArenaMove) {
@@ -1112,10 +1578,10 @@ export class HandsImpactEngine {
       }
     }
 
-    // 2. Smooth ground-hugging camera position
+    // 2. Smooth ground-hugging camera position (+ airborne launch when knocked back!)
     this.eyeHeightOffset = THREE.MathUtils.damp(this.eyeHeightOffset, this.targetEyeOffset, 4.5, dt);
     const groundY = groundHeightAt(this.playerX, this.playerZ);
-    const bobY = this.isWalking ? Math.sin(this.walkBobPhase) * 0.26 : 0;
+    const bobY = this.isWalking && this.playerAirY <= 0.05 ? Math.sin(this.walkBobPhase) * 0.26 : 0;
 
     this.shakeIntensity = THREE.MathUtils.damp(this.shakeIntensity, 0, 5.5, dt);
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 6.5, dt);
@@ -1126,7 +1592,7 @@ export class HandsImpactEngine {
 
     this.camera.position.set(
       this.playerX + sx,
-      groundY + this.eyeHeightOffset + bobY + sy,
+      groundY + this.eyeHeightOffset + this.playerAirY + bobY + sy,
       this.playerZ,
     );
 
@@ -1134,9 +1600,9 @@ export class HandsImpactEngine {
     const aimY = this.webcamActive ? this.webcamAimY : this.pointerNdc.y;
 
     this._lookDir.set(
-      Math.sin(this.playerYaw + aimX * 0.14) * Math.cos(this.playerPitch),
-      Math.sin(this.playerPitch + aimY * 0.08),
-      -Math.cos(this.playerYaw + aimX * 0.14) * Math.cos(this.playerPitch),
+      Math.sin(this.playerYaw + aimX * 0.14) * Math.cos(this.playerPitch + this.playerKnockTilt),
+      Math.sin(this.playerPitch + this.playerKnockTilt + aimY * 0.08),
+      -Math.cos(this.playerYaw + aimX * 0.14) * Math.cos(this.playerPitch + this.playerKnockTilt),
     );
     this._lookTarget.copy(this.camera.position).addScaledVector(this._lookDir, 60);
     this.camera.lookAt(this._lookTarget);
@@ -1248,16 +1714,32 @@ export class HandsImpactEngine {
       this.liveRightHand,
     );
 
-    // 6. Collapse buildings, topple trees & SLICE MOUNTAINS!
+    // 6. Collapse or BUTTER-SLICE buildings, topple trees & SLICE MOUNTAINS!
     for (let i = 0; i < this.village.buildings.length; i++) {
       const b = this.village.buildings[i];
       if (b.destroyed && b.collapseProgress < 1) {
-        b.collapseProgress = Math.min(1, b.collapseProgress + dt * b.tiltSpeed);
+        b.collapseProgress = Math.min(1, b.collapseProgress + dt * (b.sliced ? 1.15 : b.tiltSpeed));
         const p = b.collapseProgress;
-        b.group.position.y = b.originalY - Math.pow(p, 1.5) * (b.height * 0.85);
-        b.group.rotation.x = b.tiltAxis.x * p * 0.72;
-        b.group.rotation.z = b.tiltAxis.z * p * 0.72;
-        b.group.scale.set(1, Math.max(0.08, 1 - p * 0.65), 1);
+        const bs = b.originalScale;
+
+        if (b.sliced) {
+          // Clean butter-slice slide: pauses for a razor glint, then glides sideways & splits down smoothly!
+          const slideP = Math.max(0, (p - 0.1) / 0.9);
+          const ease = Math.pow(slideP, 1.55);
+          const sx = b.sliceDirX ?? 1;
+          const sz = b.sliceDirZ ?? 0;
+          b.group.position.x = b.position.x + sx * ease * b.radius * 1.45;
+          b.group.position.z = b.position.z + sz * ease * b.radius * 1.45;
+          b.group.position.y = b.originalY - ease * (b.height * 0.95);
+          b.group.rotation.z = -sx * ease * 0.62;
+          b.group.rotation.x = sz * ease * 0.62;
+          b.group.scale.set(bs, Math.max(0.06 * bs, bs * (1 - ease * 0.45)), bs);
+        } else {
+          b.group.position.y = b.originalY - Math.pow(p, 1.5) * (b.height * 0.85);
+          b.group.rotation.x = b.tiltAxis.x * p * 0.72;
+          b.group.rotation.z = b.tiltAxis.z * p * 0.72;
+          b.group.scale.set(bs, Math.max(0.08 * bs, bs * (1 - p * 0.65)), bs);
+        }
         if (p >= 1) b.group.visible = false;
       }
     }
@@ -1292,11 +1774,11 @@ export class HandsImpactEngine {
     for (let i = 0; i < this.village.entities.length; i++) {
       const e = this.village.entities[i];
       if (e.kind === 'bird') {
-        const orbitA = this.elapsed * 0.26 + i * 0.8;
-        const r = 74 + (i % 3) * 28;
+        const orbitA = this.elapsed * 0.22 + i * 0.8;
+        const r = 320 + (i % 3) * 140;
         e.position.x = Math.cos(orbitA) * r;
-        e.position.z = -48 + Math.sin(orbitA) * r;
-        e.position.y = e.homePos.y + Math.sin(this.elapsed * 1.6 + i) * 4.5;
+        e.position.z = -200 + Math.sin(orbitA) * r;
+        e.position.y = e.homePos.y + Math.sin(this.elapsed * 1.6 + i) * 12;
         e.group.position.copy(e.position);
         e.group.rotation.y = -orbitA;
         const flap = Math.sin(this.elapsed * 9 + i) * 0.48;
@@ -1335,7 +1817,7 @@ export class HandsImpactEngine {
         }
         e.position.x += Math.sin(e.yaw) * moveSpd * dt;
         e.position.z += Math.cos(e.yaw) * moveSpd * dt;
-        if (Math.abs(e.position.x) > 195 || Math.abs(e.position.z) > 195) {
+        if (Math.abs(e.position.x) > 850 || Math.abs(e.position.z) > 850) {
           e.yaw += Math.PI * 0.7;
         }
         e.position.y = groundHeightAt(e.position.x, e.position.z);
@@ -1353,14 +1835,15 @@ export class HandsImpactEngine {
       }
     }
 
-    // 8. Drift high anime clouds across the colossal 1200m sky
+    // 8. Drift high anime clouds across the colossal 4000m sky
     for (let i = 0; i < this.village.clouds.length; i++) {
       const c = this.village.clouds[i];
-      c.position.x += dt * (1.2 + i * 0.22);
-      if (c.position.x > 390) c.position.x = -390;
+      c.position.x += dt * (4.2 + i * 0.55);
+      if (c.position.x > 1600) c.position.x = -1600;
     }
 
     this.vfx.update(dt, this.elapsed);
+    this.summons.update(dt, this.elapsed);
 
     if (this.impactClearTimer > 0) {
       this.impactClearTimer -= dt;
@@ -1394,11 +1877,14 @@ export class HandsImpactEngine {
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
+    window.removeEventListener('blur', this.handleWindowBlur);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
 
     this.sound.dispose();
     this.hands.dispose();
     this.vfx.dispose();
+    this.summons.dispose();
     this.village.disposables.geometries.forEach((g) => g.dispose());
     this.village.disposables.materials.forEach((m) => m.dispose());
     this.village.disposables.textures.forEach((t) => t.dispose());
@@ -1412,12 +1898,8 @@ export class HandsImpactEngine {
     });
     this.arenaRingMesh.geometry.dispose();
     (this.arenaRingMesh.material as THREE.Material).dispose();
-    this.opponentGroup.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        (obj.material as THREE.Material).dispose();
-      }
-    });
+    disposeCharacterAvatar(this.opponentRig);
+    this.opponentRig = null;
     this.envRT.dispose();
     this.pmremGenerator.dispose();
     this.renderer.dispose();

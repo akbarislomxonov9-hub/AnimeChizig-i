@@ -1,5 +1,5 @@
 import mqtt, { type MqttClient } from 'mqtt';
-import { FIGHTER_MAP, FIGHTERS } from './fighters';
+import { FIGHTER_MAP, FIGHTERS, sanitizeAppearance } from './fighters';
 import {
   ArenaAttackEvent,
   ClientToServerMsg,
@@ -268,6 +268,7 @@ export class ArenaClient {
           id: this.clientId,
           name: hostName,
           fighterId: fighter.id,
+          appearance: sanitizeAppearance(msg.appearance, fighter.id),
           hp: fighter.maxHp,
           maxHp: fighter.maxHp,
           x: 0,
@@ -320,6 +321,7 @@ export class ArenaClient {
         guestId: this.clientId,
         guestName: cleanText(msg.guestName, 'O‘yinchi 2', 20),
         guestFighterId: fighter.id,
+        guestAppearance: sanitizeAppearance(msg.appearance, fighter.id),
         requestedAt: Date.now(),
       };
       this.pendingJoinRoomId = target.id;
@@ -335,6 +337,7 @@ export class ArenaClient {
           id: target.hostId,
           name: target.hostName,
           fighterId: target.hostFighterId,
+          appearance: sanitizeAppearance(null, target.hostFighterId),
           hp: getFighter(target.hostFighterId).maxHp,
           maxHp: getFighter(target.hostFighterId).maxHp,
           x: 0,
@@ -411,6 +414,7 @@ export class ArenaClient {
         id: req.guestId,
         name: req.guestName,
         fighterId: guestFighter.id,
+        appearance: sanitizeAppearance(req.guestAppearance, guestFighter.id),
         hp: guestFighter.maxHp,
         maxHp: guestFighter.maxHp,
         x: 0,
@@ -803,6 +807,7 @@ export class ArenaClient {
         guestId: reqRaw.guestId.slice(0, 40),
         guestName: cleanText(reqRaw.guestName, 'O‘yinchi 2', 20),
         guestFighterId: getFighter(reqRaw.guestFighterId).id,
+        guestAppearance: sanitizeAppearance(reqRaw.guestAppearance, reqRaw.guestFighterId),
         requestedAt: Date.now(),
       };
       if (room.status !== 'open') {
@@ -968,10 +973,26 @@ export class ArenaClient {
     const dist = Math.hypot(defender.x - tx, defender.z - tz);
     const hitRadius = 18 + clampedPower * 4.5;
     let damage = 0;
+    let knockbackX = 0;
+    let knockbackZ = 0;
+    let knockbackForce = 0;
     if (dist <= hitRadius) {
       const falloff = Math.max(0.45, 1 - dist / (hitRadius * 1.4));
       damage = Math.round(fighter.attackDmg * (0.75 + clampedPower * 0.42) * falloff);
       defender.hp = Math.max(0, defender.hp - damage);
+
+      // Compute dramatic knockback launch direction away from impact/attacker
+      let dx = defender.x - tx;
+      let dz = defender.z - tz;
+      const dLen = Math.hypot(dx, dz);
+      if (dLen < 0.5) {
+        dx = defender.x - attacker.x;
+        dz = defender.z - attacker.z;
+      }
+      const norm = Math.max(0.01, Math.hypot(dx, dz));
+      knockbackX = dx / norm;
+      knockbackZ = dz / norm;
+      knockbackForce = Math.round(28 + clampedPower * 14);
     }
 
     const event: ArenaAttackEvent = {
@@ -984,6 +1005,9 @@ export class ArenaClient {
       targetZ: tz,
       damage,
       powerScale: clampedPower,
+      knockbackX,
+      knockbackZ,
+      knockbackForce,
       timestamp: now,
     };
 

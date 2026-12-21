@@ -60,14 +60,14 @@ export function WebcamPip({
 
   if (!open) return null;
 
-  // Stealth / invisible camera container: keeps video frames decoding cleanly while 100% of the field stays visible!
+  // Stealth / invisible camera container: sized 160x120 at near-zero opacity so iOS Safari & Chrome NEVER throttle frame decoding!
   if (hidden) {
     return (
       <div
-        className="pointer-events-none fixed left-0 top-0 -z-10 h-px w-px overflow-hidden opacity-0"
+        className="pointer-events-none fixed left-0 top-0 -z-10 h-[120px] w-[160px] overflow-hidden opacity-[0.001]"
         aria-hidden="true"
       >
-        <video ref={videoRef} autoPlay playsInline muted className="h-60 w-80" />
+        <video ref={videoRef} autoPlay playsInline muted className="h-[120px] w-[160px] object-cover" />
         <canvas ref={canvasRef} width={320} height={240} />
       </div>
     );
@@ -158,6 +158,19 @@ export function WebcamPip({
             </span>
           )}
         </div>
+      </div>
+      <div className="flex items-center justify-between border-t-2 border-[#141923] bg-[#f8f6f0] px-2 py-0.5 text-[9px] font-bold text-[#141923]">
+        <span>B·K·O·N·J</span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-0.5">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#22c55e]" />
+            ochiq
+          </span>
+          <span className="inline-flex items-center gap-0.5">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#ef4444]" />
+            yopiq
+          </span>
+        </span>
       </div>
     </div>
   );

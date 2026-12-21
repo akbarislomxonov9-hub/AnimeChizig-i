@@ -430,6 +430,39 @@ export class AnimeSoundEngine {
       accent.frequency.exponentialRampToValueAtTime(140, now + 0.24);
       accentGain.gain.setValueAtTime(0.14, now);
       accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    } else if (
+      spell.id === 'titan_colossus' ||
+      spell.id === 'titan_inferno' ||
+      spell.id === 'titan_armor'
+    ) {
+      // Deep seismic Titan roar + chest rumble
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(spell.id === 'titan_inferno' ? 92 : 112, now);
+      accent.frequency.exponentialRampToValueAtTime(34, now + 1.25);
+      accentGain.gain.setValueAtTime(0.28, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.32);
+    } else if (spell.id === 'bird_phoenix') {
+      // Soaring mythic Phoenix shriek
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(1320, now);
+      accent.frequency.exponentialRampToValueAtTime(2040, now + 0.14);
+      accent.frequency.exponentialRampToValueAtTime(520, now + 0.72);
+      accentGain.gain.setValueAtTime(0.14, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+    } else if (spell.id === 'bird_crows') {
+      // Layered eerie crow caw flutter
+      accent.type = 'square';
+      accent.frequency.setValueAtTime(640, now);
+      accent.frequency.exponentialRampToValueAtTime(380, now + 0.18);
+      accentGain.gain.setValueAtTime(0.11, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    } else if (spell.id === 'bird_thunder') {
+      // High-voltage Thunderbird thunderclap crack
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(2100, now);
+      accent.frequency.exponentialRampToValueAtTime(88, now + 0.6);
+      accentGain.gain.setValueAtTime(0.2, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
     } else {
       accent.type = 'triangle';
       accent.frequency.setValueAtTime(280, now);
@@ -440,7 +473,7 @@ export class AnimeSoundEngine {
     accent.connect(accentGain);
     accentGain.connect(ctx.destination);
     accent.start(now);
-    accent.stop(now + 1.3);
+    accent.stop(now + 1.35);
   }
 
   public playDebrisClatter() {

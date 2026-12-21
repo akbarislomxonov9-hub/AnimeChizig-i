@@ -1,4 +1,5 @@
 import { SpellId } from './types';
+import { CharacterAppearance } from './fighters';
 
 export type MatchRoomStatus = 'open' | 'pending' | 'locked' | 'finished';
 
@@ -6,6 +7,7 @@ export interface PlayerSlot {
   id: string;
   name: string;
   fighterId: string;
+  appearance: CharacterAppearance;
   hp: number;
   maxHp: number;
   x: number;
@@ -17,6 +19,7 @@ export interface JoinRequest {
   guestId: string;
   guestName: string;
   guestFighterId: string;
+  guestAppearance: CharacterAppearance;
   requestedAt: number;
 }
 
@@ -54,6 +57,10 @@ export interface ArenaAttackEvent {
   targetZ: number;
   damage: number;
   powerScale: number;
+  /** Normalized knockback direction & launch speed when defender takes a hit */
+  knockbackX: number;
+  knockbackZ: number;
+  knockbackForce: number;
   timestamp: number;
 }
 
@@ -72,8 +79,20 @@ export type ServerToClientMsg =
 
 export type ClientToServerMsg =
   | { type: 'list_rooms' }
-  | { type: 'create_room'; serverName: string; hostName: string; fighterId: string }
-  | { type: 'request_join'; roomId: string; guestName: string; fighterId: string }
+  | {
+      type: 'create_room';
+      serverName: string;
+      hostName: string;
+      fighterId: string;
+      appearance?: CharacterAppearance;
+    }
+  | {
+      type: 'request_join';
+      roomId: string;
+      guestName: string;
+      fighterId: string;
+      appearance?: CharacterAppearance;
+    }
   | { type: 'cancel_join'; roomId: string }
   | { type: 'respond_join'; roomId: string; guestId: string; accept: boolean }
   | { type: 'player_move'; roomId: string; x: number; z: number; yaw: number }

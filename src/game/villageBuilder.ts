@@ -8,25 +8,25 @@ import {
   getToonGradient,
 } from './toonTextures';
 
-export const WORLD_SIZE = 1200;
+export const WORLD_SIZE = 4000;
 
 /**
  * Winding road centerline X coordinate as a function of Z.
- * Sweeps gracefully across the colossal 1200m valley toward the giant castle keep.
+ * Sweeps gracefully across the colossal 4000m mega-valley toward the imperial castle keep.
  */
 export function roadCenterXAtZ(z: number): number {
-  return Math.sin(z * 0.024) * 16.5 + Math.cos(z * 0.011) * 6.5;
+  return Math.sin(z * 0.008) * 52 + Math.cos(z * 0.0038) * 20;
 }
 
 export function isPointOnRoad(x: number, z: number): boolean {
   const rx = roadCenterXAtZ(z);
-  const onMain = Math.abs(x - rx) < 11 && z > -210 && z < 230;
-  const onCross = Math.abs(z - 4) < 9.5 && Math.abs(x) < 160;
+  const onMain = Math.abs(x - rx) < 28 && z > -760 && z < 820;
+  const onCross = Math.abs(z - 18) < 24 && Math.abs(x) < 620;
   return onMain || onCross;
 }
 
 /**
- * Continuous bumpy ("gadr budr") valley heightfield scaled for the giant 1200m world.
+ * Continuous bumpy ("gadr budr") valley heightfield scaled for the colossal 4000m mega-world.
  */
 export function groundHeightAt(x: number, z: number): number {
   const rx = roadCenterXAtZ(z);
@@ -34,29 +34,29 @@ export function groundHeightAt(x: number, z: number): number {
 
   // Rolling natural bumps across the giant valley meadow
   const meadowBumps =
-    Math.sin(x * 0.05) * Math.cos(z * 0.045) * 1.15 +
-    Math.sin(x * 0.12 + z * 0.1) * 0.38;
+    Math.sin(x * 0.018) * Math.cos(z * 0.016) * 2.4 +
+    Math.sin(x * 0.045 + z * 0.04) * 0.72;
 
-  // Bumpy cobblestones & ruts right on the wide road
+  // Bumpy cobblestones & ruts right on the wide grand road
   let roadFactor = 0;
   let roadBump = 0;
-  if (roadDist < 10.2) {
-    roadFactor = 1 - THREE.MathUtils.smoothstep(roadDist, 4.8, 10.2);
-    const rut = Math.sin((roadDist / 4.2) * Math.PI) * 0.22;
+  if (roadDist < 26) {
+    roadFactor = 1 - THREE.MathUtils.smoothstep(roadDist, 12, 26);
+    const rut = Math.sin((roadDist / 10.5) * Math.PI) * 0.35;
     const cobble =
-      Math.sin(z * 0.8 + x * 0.5) * 0.18 +
-      Math.cos(z * 1.5 - x * 1.1) * 0.09;
+      Math.sin(z * 0.42 + x * 0.25) * 0.26 +
+      Math.cos(z * 0.85 - x * 0.55) * 0.14;
     roadBump = cobble - rut;
   }
 
-  // Elevated plateau for the colossal central castle keep around (0, -48)
-  const distCastle = Math.hypot(x * 0.92, (z + 48) * 1.1);
-  const castlePlateau = (1 - THREE.MathUtils.smoothstep(distCastle, 18, 42)) * 8.2;
+  // Elevated plateau for the colossal central castle keep around (0, -240)
+  const distCastle = Math.hypot(x * 0.9, (z + 240) * 1.05);
+  const castlePlateau = (1 - THREE.MathUtils.smoothstep(distCastle, 68, 165)) * 18;
 
-  // Gentle rise toward distant valley cliffs
-  const edgeDist = Math.hypot(x, z + 16);
-  const outerSlope = Math.max(0, edgeDist - 125) * 0.095;
-  const sideHills = Math.max(0, Math.abs(x) - 85) * 0.06;
+  // Gentle rise toward distant titanic mountain walls
+  const edgeDist = Math.hypot(x, z + 60);
+  const outerSlope = Math.max(0, edgeDist - 620) * 0.065;
+  const sideHills = Math.max(0, Math.abs(x) - 480) * 0.04;
 
   return (
     meadowBumps * (1 - roadFactor * 0.55) +
@@ -82,9 +82,13 @@ export interface DestructibleBuilding {
   tiltAxis: THREE.Vector3;
   tiltSpeed: number;
   originalY: number;
+  originalScale: number;
   roofColor: number;
   wallColor: number;
   isCastle?: boolean;
+  sliced?: boolean;
+  sliceDirX?: number;
+  sliceDirZ?: number;
 }
 
 export interface DestructibleTree {
@@ -352,12 +356,12 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     return g;
   };
 
-  // 3. COLOSSAL CENTRAL CASTLE KEEP (Tenshu) — 2.15x monumental scale!
+  // 3. COLOSSAL CENTRAL CASTLE KEEP (Tenshu) — 5.4x imperial titanic scale!
   const buildCastleKeep = () => {
     const group = new THREE.Group();
-    const castleScale = 2.15;
+    const castleScale = 5.4;
     const cx = 0;
-    const cz = -48;
+    const cz = -240;
     const groundY = groundHeightAt(cx, cz);
 
     // Sloped stone foundation bastion (Ishigaki)
@@ -456,6 +460,7 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
       tiltAxis: new THREE.Vector3(1, 0, 0.25).normalize(),
       tiltSpeed: 0.72,
       originalY: groundY - 2.6,
+      originalScale: castleScale,
       roofColor: 0x3d8571,
       wallColor: 0xf2ede1,
       isCastle: true,
@@ -463,9 +468,9 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
   };
   buildCastleKeep();
 
-  // 4. GIANT TRADITIONAL JAPANESE VILLAGE MANSIONS (2.05x larger & 1.98x wider spacing!)
-  const HOUSE_SCALE = 2.05;
-  const WORLD_SPREAD = 1.98;
+  // 4. GIANT TRADITIONAL JAPANESE VILLAGE MANSIONS (4.6x scale & 5.2x wider mega-city zones!)
+  const HOUSE_SCALE = 4.6;
+  const WORLD_SPREAD = 5.2;
   const addHouse = (
     id: string,
     name: string,
@@ -477,9 +482,11 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     rotY: number,
     stories = 1,
     tealRoof = false,
+    scaleMul = 1,
   ) => {
     const x = rawX * WORLD_SPREAD;
     const z = rawZ * WORLD_SPREAD;
+    const finalScale = HOUSE_SCALE * scaleMul;
     const group = new THREE.Group();
     const gy = groundHeightAt(x, z);
     const wallMat = stories > 1 ? matWhiteWall : matCreamWall;
@@ -548,8 +555,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     porch.position.set(0, 2.5, d * 0.5 + 0.58);
     group.add(porch);
 
-    group.scale.setScalar(HOUSE_SCALE);
-    group.position.set(x, gy - 0.75, z);
+    group.scale.setScalar(finalScale);
+    group.position.set(x, gy - 0.75 * scaleMul, z);
     group.rotation.y = rotY;
     root.add(group);
 
@@ -557,9 +564,9 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
       id,
       name,
       group,
-      position: new THREE.Vector3(x, gy + h * 0.65 * HOUSE_SCALE, z),
-      radius: Math.max(w, d) * 0.58 * HOUSE_SCALE,
-      height: (h * stories + 2.8) * HOUSE_SCALE,
+      position: new THREE.Vector3(x, gy + h * 0.65 * finalScale, z),
+      radius: Math.max(w, d) * 0.58 * finalScale,
+      height: (h * stories + 2.8) * finalScale,
       weight: stories > 1 ? 1.8 : 1.2,
       destroyed: false,
       hp: stories > 1 ? 85 : 65,
@@ -571,7 +578,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
         Math.sin(rotY),
       ).normalize(),
       tiltSpeed: 1.35 + (Math.abs(x) % 0.5),
-      originalY: gy - 0.75,
+      originalY: gy - 0.75 * scaleMul,
+      originalScale: finalScale,
       roofColor: tealRoof ? 0x3d8571 : 0x2e406b,
       wallColor: stories > 1 ? 0xf2ede1 : 0xe8dcc6,
     });
@@ -625,6 +633,39 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     addHouse(...s);
   }
 
+  // Generate 72 MORE colossal mansions, pagodas & district houses across 4 outer mega-cities (~108 total!)
+  const districtCenters: Array<{ prefix: string; name: string; cx: number; cz: number; teal: boolean }> = [
+    { prefix: 'west_city', name: 'G‘arb shahri', cx: -110, cz: -10, teal: false },
+    { prefix: 'east_city', name: 'Sharq shahri', cx: 112, cz: -8, teal: true },
+    { prefix: 'south_city', name: 'Janubiy shahar', cx: 0, cz: 108, teal: false },
+    { prefix: 'north_city', name: 'Shimoliy qal‘a', cx: 0, cz: -112, teal: true },
+  ];
+  districtCenters.forEach((d) => {
+    for (let i = 0; i < 18; i++) {
+      const col = (i % 6) - 2.5;
+      const row = Math.floor(i / 6) - 1;
+      const rx = d.cx + col * 19 + ((i % 3) - 1) * 3.5;
+      const rz = d.cz + row * 18 + (i % 2 === 0 ? 2 : -2);
+      const stories = i % 3 === 0 ? 2 : 1;
+      const teal = d.teal ? i % 3 !== 1 : i % 4 === 0;
+      const rot = ((i * 0.45) % 1.2) - 0.6;
+      const scaleMul = stories === 2 ? 1.18 : 0.96 + (i % 3) * 0.1;
+      addHouse(
+        `${d.prefix}_${i}`,
+        `${d.name} uyi`,
+        rx,
+        rz,
+        6.8 + (i % 3) * 0.9,
+        3.5 + (i % 2) * 0.5,
+        5.2 + (i % 2) * 0.6,
+        rot,
+        stories,
+        teal,
+        scaleMul,
+      );
+    }
+  });
+
   // 5. CRIMSON TORII GATE spanning the bumpy winding road in the foreground!
   const buildToriiGate = (x: number, z: number) => {
     const group = new THREE.Group();
@@ -662,17 +703,17 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     topRed.position.y = 6.18;
     group.add(topRed);
 
-    group.scale.setScalar(2.05);
-    group.position.set(x, gy - 0.5, z);
+    group.scale.setScalar(4.6);
+    group.position.set(x, gy - 1.2, z);
     root.add(group);
 
     buildings.push({
       id: `torii_${Math.round(z)}`,
       name: 'Ulkan Torii Darvozasi',
       group,
-      position: new THREE.Vector3(x, gy + 7.2, z),
-      radius: 9.2,
-      height: 14,
+      position: new THREE.Vector3(x, gy + 16, z),
+      radius: 21,
+      height: 32,
       weight: 1.2,
       destroyed: false,
       hp: 65,
@@ -680,14 +721,18 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
       collapseProgress: 0,
       tiltAxis: new THREE.Vector3(0.4, 0, 1).normalize(),
       tiltSpeed: 1.6,
-      originalY: gy - 0.5,
+      originalY: gy - 1.2,
+      originalScale: 4.6,
       roofColor: 0xc93532,
       wallColor: 0xc93532,
     });
   };
-  buildToriiGate(roadCenterXAtZ(32), 32);
-  buildToriiGate(roadCenterXAtZ(88), 88);
-  buildToriiGate(roadCenterXAtZ(-12), -12);
+  buildToriiGate(roadCenterXAtZ(120), 120);
+  buildToriiGate(roadCenterXAtZ(320), 320);
+  buildToriiGate(roadCenterXAtZ(560), 560);
+  buildToriiGate(roadCenterXAtZ(-45), -45);
+  buildToriiGate(roadCenterXAtZ(-440), -440);
+  buildToriiGate(roadCenterXAtZ(760), 760);
 
   // Monumental Stone Lanterns lining the giant winding road!
   const lanternPostGeo = trackGeo(new THREE.BoxGeometry(0.75, 3.6, 0.75));
@@ -719,31 +764,31 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     }
   }
 
-  // 6. TOWERING SLICEABLE ANIME CLIFFS & MOUNTAINS framing the colossal 1200m valley
+  // 6. TITANIC SLICEABLE ANIME CLIFFS & MOUNTAINS framing the colossal 4000m mega-valley
   const cliffDefs: Array<[number, number, number, number, number, boolean]> = [
-    [-142, -52, 36, 62, 32, false],
-    [-190, -108, 48, 86, 40, false],
-    [-118, -158, 42, 78, 36, false],
-    [-212, 24, 42, 62, 36, false],
-    [-182, 118, 44, 58, 38, false],
-    [144, -48, 36, 66, 32, false],
-    [192, -104, 50, 88, 42, false],
-    [120, -162, 44, 76, 38, false],
-    [214, 28, 42, 60, 36, false],
-    [184, 116, 44, 56, 38, false],
-    [-76, -214, 56, 98, 46, false],
-    [78, -210, 58, 102, 48, false],
-    [0, -252, 72, 128, 54, false],
-    // Far atmospheric mountain ring
-    [-228, -276, 84, 120, 58, true],
-    [232, -270, 86, 126, 60, true],
-    [-330, -38, 76, 104, 68, true],
-    [332, -38, 78, 108, 68, true],
-    [-280, 210, 78, 94, 64, true],
-    [282, 210, 80, 96, 64, true],
-    [0, 328, 92, 112, 64, true],
-    [-136, 314, 78, 88, 58, true],
-    [138, 314, 80, 90, 58, true],
+    [-640, -180, 130, 260, 115, false],
+    [-860, -480, 175, 360, 145, false],
+    [-540, -760, 155, 330, 135, false],
+    [-980, 120, 155, 280, 135, false],
+    [-820, 520, 165, 260, 140, false],
+    [650, -170, 135, 280, 120, false],
+    [880, -460, 185, 380, 150, false],
+    [550, -770, 160, 320, 140, false],
+    [990, 140, 155, 270, 135, false],
+    [830, 510, 165, 250, 140, false],
+    [-340, -1020, 200, 420, 165, false],
+    [350, -1010, 210, 440, 170, false],
+    [0, -1240, 260, 520, 195, false],
+    // Far titanic mountain ring
+    [-1120, -1180, 280, 460, 200, true],
+    [1140, -1160, 290, 490, 210, true],
+    [-1480, -160, 270, 410, 220, true],
+    [1490, -160, 275, 420, 220, true],
+    [-1240, 960, 280, 370, 220, true],
+    [1250, 950, 285, 380, 225, true],
+    [0, 1460, 320, 440, 220, true],
+    [-640, 1380, 265, 360, 200, true],
+    [660, 1380, 270, 370, 200, true],
   ];
 
   cliffDefs.forEach(([x, z, r, h, d, distant], idx) => {
@@ -841,8 +886,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
 
   treeCoords.forEach(([x, z, scale], i) => {
     const group = new THREE.Group();
-    const tx = x * 1.92;
-    const tz = z * 1.92;
+    const tx = x * 8.4;
+    const tz = z * 8.4;
     const gy = groundHeightAt(tx, tz);
 
     const trunk = new THREE.Mesh(trunkGeo, matBark);
@@ -873,8 +918,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     addInkOutline(p3, 1.05);
     group.add(p3);
 
-    group.position.set(tx, gy - 0.3, tz);
-    group.scale.setScalar(scale * 1.68);
+    group.position.set(tx, gy - 0.6, tz);
+    group.scale.setScalar(scale * 5.2);
     const rx = Math.sin(i * 1.9) * 0.05;
     const rz = Math.cos(i * 2.3) * 0.05;
     group.rotation.set(rx, i * 0.8, rz);
@@ -882,8 +927,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
 
     trees.push({
       group,
-      position: new THREE.Vector3(tx, gy + 5.8 * scale, tz),
-      radius: 5.8 * scale,
+      position: new THREE.Vector3(tx, gy + 16 * scale, tz),
+      radius: 16 * scale,
       destroyed: false,
       fallAngle: 0,
       fallDirX: Math.cos(i * 1.4),
@@ -899,12 +944,12 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
   const rockInst = new THREE.InstancedMesh(rockGeo, matStone, rockCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < rockCount; i++) {
-    const z = -92 + (i / rockCount) * 232;
+    const z = -620 + (i / rockCount) * 1450;
     const side = i % 2 === 0 ? -1 : 1;
     const x =
-      roadCenterXAtZ(z) + side * (11 + ((i * 5.3) % 15.5));
+      roadCenterXAtZ(z) + side * (58 + ((i * 24) % 96));
     const y = groundHeightAt(x, z);
-    const sc = 0.82 + ((i * 0.43) % 1.45);
+    const sc = 2.6 + ((i * 1.4) % 4.5);
     dummy.position.set(x, y + sc * 0.18, z);
     dummy.rotation.set(i * 0.4, i * 0.9, i * 0.2);
     dummy.scale.set(sc * 1.25, sc * 0.72, sc);
@@ -924,13 +969,14 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     new THREE.MeshBasicMaterial({ color: 0xd9e3f2 }),
   );
   const cloudDefs: Array<[number, number, number, number]> = [
-    [-145, 118, -210, 3.3],
-    [130, 128, -230, 3.8],
-    [16, 146, -265, 3.5],
-    [-235, 102, -120, 2.9],
-    [225, 112, -135, 3.1],
-    [-95, 134, 80, 2.8],
-    [165, 124, 92, 3.0],
+    [-580, 440, -820, 10.5],
+    [540, 480, -900, 11.8],
+    [60, 540, -1040, 11.2],
+    [-980, 390, -480, 9.5],
+    [940, 420, -520, 10.0],
+    [-380, 510, 320, 9.2],
+    [640, 460, 360, 9.8],
+    [0, 590, 640, 10.6],
   ];
   const cloudPuffGeo = trackGeo(new THREE.IcosahedronGeometry(6, 1));
   cloudDefs.forEach(([x, y, z, sc]) => {
@@ -1009,12 +1055,12 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     g.add(leftLeg, rightLeg, leftArm, rightArm);
 
     const ang = (i / 24) * Math.PI * 2;
-    const rad = 24 + (i % 5) * 19.5;
+    const rad = 110 + (i % 5) * 95;
     const vx = Math.cos(ang) * rad;
-    const vz = Math.sin(ang) * rad + (i % 3 === 0 ? 34 : 8);
+    const vz = Math.sin(ang) * rad + (i % 3 === 0 ? 180 : 40);
     const vy = groundHeightAt(vx, vz);
     g.position.set(vx, vy, vz);
-    g.scale.setScalar(1.38);
+    g.scale.setScalar(3.4);
     root.add(g);
 
     entities.push({
@@ -1069,11 +1115,11 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     l4.position.set(0.24, 0.25, -0.35);
     g.add(l1, l2, l3, l4);
 
-    const ax = (i % 2 === 0 ? -1 : 1) * (32 + ((i * 13) % 98));
-    const az = -86 + ((i * 19) % 192);
+    const ax = (i % 2 === 0 ? -1 : 1) * (140 + ((i * 55) % 460));
+    const az = -420 + ((i * 92) % 920);
     const ay = groundHeightAt(ax, az);
     g.position.set(ax, ay, az);
-    g.scale.setScalar(1.48);
+    g.scale.setScalar(3.6);
     root.add(g);
 
     entities.push({
@@ -1103,11 +1149,11 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     const rw = new THREE.Mesh(wingGeo, matBird);
     rw.position.set(0.7, 0, 0);
     g.add(lw, rw);
-    const bx = Math.cos(i * 0.8) * 76;
-    const bz = -48 + Math.sin(i * 0.8) * 64;
-    const by = 64 + (i % 3) * 14;
+    const bx = Math.cos(i * 0.8) * 320;
+    const bz = -200 + Math.sin(i * 0.8) * 280;
+    const by = 220 + (i % 3) * 48;
     g.position.set(bx, by, bz);
-    g.scale.setScalar(1.55);
+    g.scale.setScalar(4.8);
     root.add(g);
     entities.push({
       id: `bird_${i}`,
@@ -1130,6 +1176,9 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
   const reset = () => {
     buildings.forEach((b) => {
       b.destroyed = false;
+      b.sliced = false;
+      b.sliceDirX = 0;
+      b.sliceDirZ = 0;
       b.hp = b.maxHp;
       b.collapseProgress = 0;
       b.group.visible = true;
@@ -1140,7 +1189,7 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
       );
       b.group.rotation.x = 0;
       b.group.rotation.z = 0;
-      b.group.scale.set(1, 1, 1);
+      b.group.scale.setScalar(b.originalScale);
     });
     trees.forEach((t) => {
       t.destroyed = false;
