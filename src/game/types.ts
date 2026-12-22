@@ -20,7 +20,16 @@ export type SpellId =
   | 'titan_armor'
   | 'bird_phoenix'
   | 'bird_crows'
-  | 'bird_thunder';
+  | 'bird_thunder'
+  | 'elem_fire'
+  | 'elem_water'
+  | 'elem_earth'
+  | 'elem_wind'
+  | 'beast_wolf'
+  | 'beast_dragon'
+  | 'beast_nine_tails'
+  | 'beast_turtle'
+  | 'shadow_clone';
 
 export type HandPoseId =
   | 'idle'
@@ -47,6 +56,7 @@ export interface SpellDefinition {
   id: SpellId;
   key: string;
   nameUz: string;
+  descriptionUz: string;
   animeTitle: string;
   voiceLine: string;
   kanji: string;

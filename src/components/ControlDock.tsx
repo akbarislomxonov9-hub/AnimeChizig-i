@@ -243,6 +243,30 @@ export function ControlDock({
         </div>
       </header>
 
+      {/* Fast 1-click top Teleport Zone Strip */}
+      <div className="pointer-events-none fixed left-1/2 top-[52px] z-20 hidden -translate-x-1/2 items-center gap-1 sm:flex">
+        <div className="pointer-events-auto flex max-w-[92vw] items-center gap-1 overflow-x-auto no-scrollbar border-2 border-[#141923] bg-[#f8f6f0]/92 px-1.5 py-0.5 shadow-[2px_2px_0_#141923]">
+          <button
+            type="button"
+            onClick={() => setShowTeleportMenu(true)}
+            className="shrink-0 bg-[#0284c7] px-2 py-0.5 text-[10px] font-extrabold text-white cursor-pointer whitespace-nowrap"
+          >
+            🗺️ Xarita
+          </button>
+          {landmarks.map((lm) => (
+            <button
+              key={lm.id}
+              type="button"
+              onClick={() => onTeleportToCoords(lm.x, lm.z, lm.nameUz)}
+              className="shrink-0 border border-[#141923]/30 bg-white px-2 py-0.5 text-[10px] font-bold text-[#141923] hover:bg-[#e0f2fe] cursor-pointer whitespace-nowrap"
+              title={`Darhol teleport: ${lm.nameUz}`}
+            >
+              {lm.nameUz}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Giant Sphere Charge Progress Bar (grows up to 500% while held!) */}
       {chargingSpell && hud.chargeProgress > 0.02 && (
         <div className="pointer-events-none fixed bottom-24 left-1/2 z-30 w-[min(390px,86vw)] -translate-x-1/2">
@@ -291,7 +315,7 @@ export function ControlDock({
           {dockCollapsed ? (
             <>
               <ChevronUp className="h-3.5 w-3.5" />
-              <span>16 sehrni ochish</span>
+              <span>31 sehrni ochish</span>
             </>
           ) : (
             <>
@@ -300,8 +324,8 @@ export function ControlDock({
                 {hud.teleportMode
                   ? 'Istalgan joyga bosing — Teleportatsiya!'
                   : hud.slashMode
-                    ? 'Barmoq bilan silab kesing'
-                    : activeSpell.gestureShort}{' '}
+                    ? 'Sichqoncha bilan chiziq tortib saryog‘dek kesing'
+                    : `${activeSpell.nameUz}: ${activeSpell.descriptionUz}`}{' '}
                 · Yig&apos;ish (H)
               </span>
             </>
@@ -353,10 +377,10 @@ export function ControlDock({
             <div className="flex items-center justify-between border-b-2 border-[#141923] pb-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-[#141923]">
-                  Boshqaruv, yurish va 16 ta anime sehri
+                  Boshqaruv, yurish va 31 ta anime sehri
                 </h2>
                 <p className="text-xs text-[#4d5563]">
-                  Sichqoncha yoki qo‘lni qo‘yib yubormay ushlab turing — ulkan shar 500% gacha o‘sadi! Tog‘lar, binolar, odamlar va hayvonlarni kesib/uchirib yuborish mumkin.
+                  Sichqoncha yoki qo‘lni ushlab turing — shar 500% gacha o‘sadi! Chap tugma bilan aylantirsangiz sehr yo‘qolmaydi. O‘ng tugma yoki Shift+chap tugma bilan chiziq tortib saryog‘dek kesing.
                 </p>
               </div>
               <button
@@ -370,7 +394,7 @@ export function ControlDock({
             </div>
 
             <div className="mt-3 border-2 border-[#141923] bg-[#efeadd] px-3 py-2 text-xs font-semibold text-[#141923]">
-              Klaviatura: WASD / ↑↓ — yurish · Q/E — burilish · Shift — yugurish · T — nishonga teleport · 🤙 (bosh+jimjiloq) — qo‘l bilan teleport · 1–9, 0, U/I/O/P/J/K — 16 sehr · Space — zarba · X — barmoq bilan kesish · R — tiklash
+              Klaviatura: WASD / ↑↓ — yurish · Q/E — burilish · Shift — yugurish · T — teleport · 🤙 — qo‘l bilan teleport · F/Y/L/; — Olov/Suv/Yer/Shamol · , / . / / / [ — 4 sehrli hayvon · ] — Qiyofadosh · Space — zarba · R — tiklash
             </div>
 
             <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -395,6 +419,9 @@ export function ControlDock({
                         {s.key}. {s.nameUz}
                       </span>
                     </div>
+                    <p className="mt-1 text-[11px] font-medium text-[#1e293b]">
+                      {s.descriptionUz}
+                    </p>
                     <p className="mt-1 text-xs font-semibold text-[#2a3140]">
                       Ishora: {s.gestureNameUz}
                     </p>

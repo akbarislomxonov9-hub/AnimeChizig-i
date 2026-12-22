@@ -196,6 +196,38 @@ function classifySingleHand(f: FingerState): { spell: SpellId; strong: boolean }
   if (f.index && !f.middle && !f.ring && !f.pinky) {
     return { spell: 'lightning_blade', strong: true };
   }
+  // 🐺 Silver Wolf: thumb + ring (B+N)
+  if (f.thumb && f.ring && !f.index && !f.middle && !f.pinky) {
+    return { spell: 'beast_wolf', strong: true };
+  }
+  // 🐉 Green Dragon: index + ring (K+N)
+  if (!f.thumb && f.index && f.ring && !f.middle && !f.pinky) {
+    return { spell: 'beast_dragon', strong: true };
+  }
+  // 🦊 Nine-Tails Fox: thumb + middle (B+O)
+  if (f.thumb && f.middle && !f.index && !f.ring && !f.pinky) {
+    return { spell: 'beast_nine_tails', strong: true };
+  }
+  // 🐢 Armored Turtle: middle + pinky (O+J)
+  if (!f.thumb && f.middle && f.pinky && !f.index && !f.ring) {
+    return { spell: 'beast_turtle', strong: true };
+  }
+  // 👥 Shadow Clone: thumb + index + ring + pinky (B+K+N+J, middle tucked)
+  if (f.thumb && f.index && !f.middle && f.ring && f.pinky) {
+    return { spell: 'shadow_clone', strong: true };
+  }
+  // 🌊 Water Element: middle + ring (O+N)
+  if (!f.thumb && !f.index && f.middle && f.ring && !f.pinky) {
+    return { spell: 'elem_water', strong: true };
+  }
+  // 🪨 Earth Element: ring finger only (N)
+  if (!f.thumb && !f.index && !f.middle && f.ring && !f.pinky) {
+    return { spell: 'elem_earth', strong: true };
+  }
+  // 🌪️ Wind Element: pinky only (J)
+  if (!f.thumb && !f.index && !f.middle && !f.ring && f.pinky) {
+    return { spell: 'elem_wind', strong: true };
+  }
   // ✌️ Crimson Slash: 2 fingers (index + middle)
   if (f.index && f.middle && !f.ring && !f.pinky) {
     return { spell: 'crimson_slash', strong: true };
@@ -242,6 +274,14 @@ function classifyTwoHands(
   // ✊✊ Quake Shatter: both fists clenched chest/mid level
   if (f0.fourCount === 0 && f1.fourCount === 0) {
     return { spell: 'quake_shatter', charge: 1, strong: true };
+  }
+  // 🔥 Fire Element: fist + open palm held LOWER (avgY > 0.54)
+  if (
+    ((f0.fourCount === 0 && f1.fourCount >= 4) ||
+      (f1.fourCount === 0 && f0.fourCount >= 4)) &&
+    avgY > 0.54
+  ) {
+    return { spell: 'elem_fire', charge: 1, strong: true };
   }
   // ✊+✋ Colossus Titan: martial-arts fist + open palm salute!
   if (

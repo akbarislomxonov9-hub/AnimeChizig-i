@@ -95,7 +95,14 @@ export type ClientToServerMsg =
     }
   | { type: 'cancel_join'; roomId: string }
   | { type: 'respond_join'; roomId: string; guestId: string; accept: boolean }
-  | { type: 'player_move'; roomId: string; x: number; z: number; yaw: number }
+  | {
+      type: 'player_move';
+      roomId: string;
+      x: number;
+      z: number;
+      yaw: number;
+      action?: 'idle' | 'walk' | 'charge' | 'cast' | 'slash';
+    }
   | {
       type: 'arena_attack';
       roomId: string;

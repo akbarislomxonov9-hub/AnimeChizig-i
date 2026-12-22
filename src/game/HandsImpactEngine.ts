@@ -63,11 +63,15 @@ export const TELEPORT_LANDMARKS: TeleportLandmark[] = [
   { id: 'castle', nameUz: "Qal'a", x: 0, z: -20, yaw: 0, pitch: 0.14, eyeOffset: 30 },
   { id: 'plaza', nameUz: 'Markaz', x: 18, z: 220, yaw: 0.03, pitch: 0.04, eyeOffset: 28 },
   { id: 'torii', nameUz: 'Torii', x: 8, z: 540, yaw: 0.01, pitch: 0.05, eyeOffset: 32 },
-  { id: 'west', nameUz: "G'arbiy Shahar", x: -420, z: 80, yaw: -1.15, pitch: -0.04, eyeOffset: 42 },
-  { id: 'east', nameUz: 'Sharqiy Shahar', x: 430, z: 60, yaw: 1.15, pitch: -0.04, eyeOffset: 42 },
-  { id: 'north', nameUz: 'Shimoliy Qal’a', x: 0, z: -560, yaw: 0, pitch: -0.08, eyeOffset: 46 },
-  { id: 'south', nameUz: 'Janubiy Vodiy', x: 0, z: 740, yaw: 0, pitch: 0.04, eyeOffset: 48 },
-  { id: 'ridge', nameUz: "Tog' Cho'qqisi", x: -640, z: -320, yaw: -1.1, pitch: -0.22, eyeOffset: 110 },
+  { id: 'west', nameUz: "G'arb", x: -572, z: -52, yaw: -1.15, pitch: -0.04, eyeOffset: 44 },
+  { id: 'east', nameUz: 'Sharq', x: 582, z: -42, yaw: 1.15, pitch: -0.04, eyeOffset: 44 },
+  { id: 'north', nameUz: 'Shimol', x: 0, z: -582, yaw: 0, pitch: -0.08, eyeOffset: 46 },
+  { id: 'south', nameUz: 'Janub', x: 0, z: 562, yaw: 0, pitch: 0.04, eyeOffset: 48 },
+  { id: 'nw_mega', nameUz: 'ShG‘ Mega', x: -1092, z: -1014, yaw: -0.78, pitch: -0.06, eyeOffset: 56 },
+  { id: 'ne_mega', nameUz: 'ShSh Mega', x: 1118, z: -988, yaw: 0.78, pitch: -0.06, eyeOffset: 56 },
+  { id: 'sw_mega', nameUz: 'JG‘ Mega', x: -1118, z: 962, yaw: -2.35, pitch: -0.06, eyeOffset: 56 },
+  { id: 'se_mega', nameUz: 'JSh Mega', x: 1092, z: 988, yaw: 2.35, pitch: -0.06, eyeOffset: 56 },
+  { id: 'ridge', nameUz: "Tog'", x: -1450, z: -1240, yaw: -0.8, pitch: -0.18, eyeOffset: 160 },
 ];
 
 export class HandsImpactEngine {
@@ -130,8 +134,6 @@ export class HandsImpactEngine {
   private lastSwipeX = 0;
   private lastSwipeY = 0;
   private swipeAccum = 0;
-  private leftDragDist = 0;
-  private isDraggingLook = false;
   private isDrawingSlash = false;
   private slashStartX = 0;
   private slashStartY = 0;
@@ -165,6 +167,7 @@ export class HandsImpactEngine {
   private opponentRig: CharacterAvatarRig | null = null;
   private opponentTargetPos = new THREE.Vector3(0, 0, -26);
   private opponentTargetYaw = Math.PI;
+  private opponentAction: 'idle' | 'walk' | 'charge' | 'cast' | 'slash' = 'idle';
   private opponentPrevPos = new THREE.Vector3(0, 0, -26);
   private lastArenaMovePush = 0;
   private playerKnockVel = new THREE.Vector3();
@@ -174,10 +177,22 @@ export class HandsImpactEngine {
   private oppAirY = 0;
   private oppKnockSpin = 0;
   private oppDustTimer = 0;
-  private onArenaMove: ((x: number, z: number, yaw: number) => void) | null = null;
+  private onArenaMove:
+    | ((x: number, z: number, yaw: number, action?: 'idle' | 'walk' | 'charge' | 'cast' | 'slash') => void)
+    | null = null;
   private onArenaAttack:
     | ((spellId: SpellId, targetX: number, targetZ: number, powerScale: number) => void)
     | null = null;
+
+  // Live mirroring anime companion ("odamcha") & Kage Bunshin shadow clones!
+  private mirrorClones: Array<{
+    rig: CharacterAvatarRig;
+    sideOffset: number;
+    forwardOffset: number;
+    isTemporary: boolean;
+    life: number;
+  }> = [];
+  private slashAnimTimer = 0;
 
   // Pre-allocated math helpers
   private _hit = new THREE.Vector3();
@@ -227,29 +242,29 @@ export class HandsImpactEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#95c4ee');
-    // Wide atmospheric perspective so all 10x mega-districts & titanic mountains stay crisp across 4000m!
-    this.scene.fog = new THREE.FogExp2('#c8dff2', 0.00046);
+    // Wide atmospheric perspective so all 8 mega-districts & ultra-distant horizon mountains stay majestic across 7200m!
+    this.scene.fog = new THREE.FogExp2('#c8dff2', 0.00026);
 
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
 
-    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 8000);
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 15000);
     this.scene.add(this.camera);
 
     const hemi = new THREE.HemisphereLight('#a6d1ff', '#6c8a47', 1.15);
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight('#fff2d2', 1.65);
-    sun.position.set(420, 620, 380);
+    sun.position.set(540, 780, 480);
     sun.castShadow = !this.isSoftwareGl;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -720;
-    sun.shadow.camera.right = 720;
-    sun.shadow.camera.top = 720;
-    sun.shadow.camera.bottom = -720;
+    sun.shadow.camera.left = -1100;
+    sun.shadow.camera.right = 1100;
+    sun.shadow.camera.top = 1100;
+    sun.shadow.camera.bottom = -1100;
     sun.shadow.camera.near = 40;
-    sun.shadow.camera.far = 1950;
+    sun.shadow.camera.far = 2800;
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.04;
     this.scene.add(sun);
@@ -334,6 +349,9 @@ export class HandsImpactEngine {
     this.opponentGroup.visible = false;
     this.scene.add(this.opponentGroup);
 
+    // Spawn 1 default loyal mirroring companion ("odamcha") visible ahead-right of the camera!
+    this.addMirrorClone(13, 28, false, 9999, '');
+
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
@@ -357,9 +375,7 @@ export class HandsImpactEngine {
 
   private handleWindowBlur = () => {
     this.pointerDown = false;
-    this.isDraggingLook = false;
     this.isDrawingSlash = false;
-    this.leftDragDist = 0;
     this.keys.clear();
   };
 
@@ -407,19 +423,10 @@ export class HandsImpactEngine {
     }
 
     // Normal left-drag (no Shift, outside slash/teleport):
-    // Drag RIGHT (dx > 0) -> turn RIGHT (+yaw), Drag LEFT (dx < 0) -> turn LEFT (-yaw)!
+    // Turn camera right/left smoothly while KEEPING the spell charged and growing!
     if (this.pointerDown && !this.slashMode && !this.teleportMode) {
       this.playerYaw += dx * 0.006;
       this.playerPitch = THREE.MathUtils.clamp(this.playerPitch - dy * 0.004, -0.58, 0.35);
-
-      this.leftDragDist += Math.hypot(dx, dy);
-      if (this.leftDragDist > 12 && !this.isDraggingLook) {
-        this.isDraggingLook = true;
-        this.chargingSpellId = null;
-        this.chargeProgress = 0;
-        this.chargePower = 1.0;
-        this.sound.updateChargeHum(false, 0);
-      }
       this.updateAimFromEvent(e.clientX, e.clientY);
       return;
     }
@@ -432,8 +439,6 @@ export class HandsImpactEngine {
     this.lastSwipeX = e.clientX;
     this.lastSwipeY = e.clientY;
     this.swipeAccum = 0;
-    this.leftDragDist = 0;
-    this.isDraggingLook = false;
     this.isDrawingSlash = false;
 
     const startLineSlash =
@@ -478,14 +483,11 @@ export class HandsImpactEngine {
       }
     }
     if (this.pointerDown) {
-      const wasDraggingLook = this.isDraggingLook;
       const wasDrawingSlash = this.isDrawingSlash;
       const endX = e ? e.clientX : this.lastSwipeX;
       const endY = e ? e.clientY : this.lastSwipeY;
       this.pointerDown = false;
-      this.isDraggingLook = false;
       this.isDrawingSlash = false;
-      this.leftDragDist = 0;
 
       if (wasDrawingSlash) {
         const lineLen = Math.hypot(endX - this.slashStartX, endY - this.slashStartY);
@@ -497,8 +499,8 @@ export class HandsImpactEngine {
         return;
       }
 
-      // Release the GIANT sphere only when the user held/clicked without dragging to turn!
-      if (!wasDraggingLook && !this.slashMode && !this.teleportMode && this.chargingSpellId) {
+      // Always release the charged spell where you aimed, even after moving/turning!
+      if (!this.slashMode && !this.teleportMode && this.chargingSpellId) {
         this.releaseSpell(this.chargingSpellId, this.chargePower);
       }
     }
@@ -527,15 +529,15 @@ export class HandsImpactEngine {
       const hits = this.raycaster.intersectObjects(targets, true);
       if (hits.length > 0) {
         this._hit.copy(hits[0].point);
-        this._hit.x = THREE.MathUtils.clamp(this._hit.x, -1500, 1500);
-        this._hit.z = THREE.MathUtils.clamp(this._hit.z, -1500, 1500);
+        this._hit.x = THREE.MathUtils.clamp(this._hit.x, -2800, 2800);
+        this._hit.z = THREE.MathUtils.clamp(this._hit.z, -2800, 2800);
         found = true;
       }
     }
 
     if (!found && this.raycaster.ray.intersectPlane(this.groundPlane, this._hit)) {
-      this._hit.x = THREE.MathUtils.clamp(this._hit.x, -1500, 1500);
-      this._hit.z = THREE.MathUtils.clamp(this._hit.z, -1500, 1500);
+      this._hit.x = THREE.MathUtils.clamp(this._hit.x, -2800, 2800);
+      this._hit.z = THREE.MathUtils.clamp(this._hit.z, -2800, 2800);
       this._hit.y = groundHeightAt(this._hit.x, this._hit.z);
       found = true;
     }
@@ -574,9 +576,9 @@ export class HandsImpactEngine {
     const hit = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.groundPlane, hit)) {
       const dist = hit.distanceTo(this.camera.position);
-      if (dist < 1400) {
-        hit.x = THREE.MathUtils.clamp(hit.x, -1500, 1500);
-        hit.z = THREE.MathUtils.clamp(hit.z, -1500, 1500);
+      if (dist < 3200) {
+        hit.x = THREE.MathUtils.clamp(hit.x, -2800, 2800);
+        hit.z = THREE.MathUtils.clamp(hit.z, -2800, 2800);
         hit.y = groundHeightAt(hit.x, hit.z) + 18;
         return hit;
       }
@@ -768,6 +770,7 @@ export class HandsImpactEngine {
     }, 95);
 
     this.castKick = 1.0;
+    this.slashAnimTimer = 0.45;
     this.shakeIntensity = Math.min(2.6, this.shakeIntensity + 0.9 + Math.min(1.2, slicedCount * 0.14));
     this.fovKick = Math.min(10, this.fovKick + 4.8);
 
@@ -800,8 +803,52 @@ export class HandsImpactEngine {
     this.pushHud(true);
   }
 
+  private addMirrorClone(
+    sideOffset: number,
+    forwardOffset: number,
+    isTemporary: boolean,
+    life: number,
+    name: string,
+  ) {
+    const rig = buildCharacterAvatar(FIGHTERS[0], null, name);
+    rig.root.scale.setScalar(isTemporary ? 1.55 : 1.65);
+    const sinY = Math.sin(this.playerYaw);
+    const cosY = Math.cos(this.playerYaw);
+    const cx = this.playerX + sinY * forwardOffset + cosY * sideOffset;
+    const cz = this.playerZ - cosY * forwardOffset + sinY * sideOffset;
+    rig.root.position.set(cx, groundHeightAt(cx, cz), cz);
+    rig.root.rotation.y = this.playerYaw + Math.PI;
+    this.scene.add(rig.root);
+    this.mirrorClones.push({ rig, sideOffset, forwardOffset, isTemporary, life });
+    if (isTemporary) {
+      this.vfx.spawnDenseSmokePlume(
+        new THREE.Vector3(cx, groundHeightAt(cx, cz) + 4, cz),
+        14,
+        '#cbd5e1',
+        '#ffffff',
+        0.95,
+        false,
+      );
+      this.vfx.spawnShockRing(new THREE.Vector3(cx, groundHeightAt(cx, cz) + 1, cz), '#f59e0b', 14, false, 0.5);
+    }
+  }
+
+  public spawnShadowClones() {
+    // Keep the permanent companion, refresh/add 3 extra Kage Bunshin clones!
+    for (let i = this.mirrorClones.length - 1; i >= 0; i--) {
+      if (this.mirrorClones[i].isTemporary) {
+        this.scene.remove(this.mirrorClones[i].rig.root);
+        disposeCharacterAvatar(this.mirrorClones[i].rig);
+        this.mirrorClones.splice(i, 1);
+      }
+    }
+    this.addMirrorClone(-18, 24, true, 32, 'Qiyofadosh 1');
+    this.addMirrorClone(26, 20, true, 32, 'Qiyofadosh 2');
+    this.addMirrorClone(0, 38, true, 32, 'Qiyofadosh 3');
+  }
+
   public setArenaCallbacks(
-    onMove: (x: number, z: number, yaw: number) => void,
+    onMove: (x: number, z: number, yaw: number, action?: 'idle' | 'walk' | 'charge' | 'cast' | 'slash') => void,
     onAttack: (spellId: SpellId, targetX: number, targetZ: number, powerScale: number) => void,
   ) {
     this.onArenaMove = onMove;
@@ -877,9 +924,15 @@ export class HandsImpactEngine {
     this.pushHud(true);
   }
 
-  public updateOpponentState(x: number, z: number, yaw: number) {
+  public updateOpponentState(
+    x: number,
+    z: number,
+    yaw: number,
+    action?: 'idle' | 'walk' | 'charge' | 'cast' | 'slash',
+  ) {
     this.opponentTargetPos.set(x, groundHeightAt(x, z), z);
     this.opponentTargetYaw = yaw;
+    if (action) this.opponentAction = action;
   }
 
   /** Dramatic anime knockback: launches the hit fighter flying through the air! */
@@ -964,8 +1017,8 @@ export class HandsImpactEngine {
       this.playerZ,
     );
 
-    const tx = THREE.MathUtils.clamp(x, -1500, 1500);
-    const tz = THREE.MathUtils.clamp(z, -1500, 1500);
+    const tx = THREE.MathUtils.clamp(x, -2800, 2800);
+    const tz = THREE.MathUtils.clamp(z, -2800, 2800);
     const toGround = groundHeightAt(tx, tz);
     const toPos = new THREE.Vector3(tx, toGround + 2.5, tz);
 
@@ -977,6 +1030,18 @@ export class HandsImpactEngine {
       this.targetEyeOffset = eyeOffset;
       this.eyeHeightOffset = eyeOffset;
     }
+
+    // Snap mirroring clones along with the player teleport!
+    const sinY = Math.sin(this.playerYaw);
+    const cosY = Math.cos(this.playerYaw);
+    this.mirrorClones.forEach((mc) => {
+      const mx = tx + sinY * mc.forwardOffset + cosY * mc.sideOffset;
+      const mz = tz - cosY * mc.forwardOffset + sinY * mc.sideOffset;
+      const mFrom = mc.rig.root.position.clone().add(new THREE.Vector3(0, 3, 0));
+      const mTo = new THREE.Vector3(mx, groundHeightAt(mx, mz) + 3, mz);
+      mc.rig.root.position.set(mx, groundHeightAt(mx, mz), mz);
+      this.vfx.spawnTeleportFlash(mFrom, mTo);
+    });
 
     this.vfx.spawnTeleportFlash(fromPos, toPos);
     this.sound.playTeleport();
@@ -1164,6 +1229,31 @@ export class HandsImpactEngine {
       this.fovKick = Math.min(15, 4.8 + finalPower * 2.4);
       this.comboCount++;
     };
+    // Special Shadow Clone spell: spawn 3 synchronized anime clones in smoke puffs!
+    if (id === 'shadow_clone') {
+      this.spawnShadowClones();
+      this.impactCounter++;
+      this.currentImpact = {
+        id: this.impactCounter,
+        style: spell.impactStyle,
+        kanji: spell.kanji,
+        spellNameUz: 'Qiyofadosh (3 ta klon)!',
+        animeTitle: spell.animeTitle,
+        voiceLine: spell.voiceLine,
+        accentColor: spell.primaryColor,
+      };
+      this.impactClearTimer = 1.6;
+      this.pushHud(true);
+      return;
+    }
+
+    // Active clones echo sparkling chakra bursts when you fire a spell!
+    this.mirrorClones.forEach((mc) => {
+      const origin = mc.rig.root.position.clone().add(new THREE.Vector3(0, 4.5, 0));
+      this.vfx.spawnSparks(origin, spell.primaryColor, spell.secondaryColor, 10);
+      this.vfx.spawnShockRing(origin, spell.primaryColor, 8, false, 0.38);
+    });
+
     if (this.summons.isSummonSpell(id)) {
       this.summons.spawn(spell, target, finalPower, onCastHit);
     } else {
@@ -1199,7 +1289,15 @@ export class HandsImpactEngine {
       spellId === 'quake_shatter' ||
       spellId === 'susanoo_blade' ||
       spellId === 'spirit_bomb' ||
-      spellId === 'bijuu_bomb';
+      spellId === 'bijuu_bomb' ||
+      spellId === 'elem_fire' ||
+      spellId === 'elem_water' ||
+      spellId === 'elem_earth' ||
+      spellId === 'elem_wind' ||
+      spellId === 'beast_wolf' ||
+      spellId === 'beast_dragon' ||
+      spellId === 'beast_nine_tails' ||
+      spellId === 'beast_turtle';
 
     // 1. Buildings
     this.village.buildings.forEach((b) => {
@@ -1430,7 +1528,7 @@ export class HandsImpactEngine {
       const nr = moveR / Math.max(1, walkLen);
       this.playerX += (sinY * nf + cosY * nr) * speed * dt;
       this.playerZ += (-cosY * nf + sinY * nr) * speed * dt;
-      const bound = this.inArenaMode ? 62 : 1550;
+      const bound = this.inArenaMode ? 62 : 2800;
       this.playerX = THREE.MathUtils.clamp(this.playerX, -bound, bound);
       this.playerZ = THREE.MathUtils.clamp(this.playerZ, -bound, bound);
 
@@ -1454,7 +1552,7 @@ export class HandsImpactEngine {
       this.playerKnockVel.x *= Math.exp(-2.6 * dt);
       this.playerKnockVel.z *= Math.exp(-2.6 * dt);
 
-      const bound = this.inArenaMode ? 62 : 1550;
+      const bound = this.inArenaMode ? 62 : 2800;
       if (Math.abs(this.playerX) > bound) {
         this.playerX = THREE.MathUtils.clamp(this.playerX, -bound, bound);
         this.playerKnockVel.x *= -0.4;
@@ -1551,7 +1649,17 @@ export class HandsImpactEngine {
           rig.rightLeg.rotation.x = -0.45;
         } else {
           rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, 0, 10, dt);
-          if (moving) {
+          if (this.opponentAction === 'slash') {
+            rig.rightArm.rotation.x = -2.2 + Math.sin(this.elapsed * 26) * 1.4;
+            rig.leftArm.rotation.x = 0.35;
+          } else if (this.opponentAction === 'cast') {
+            rig.leftArm.rotation.x = -1.55;
+            rig.rightArm.rotation.x = -1.55;
+          } else if (this.opponentAction === 'charge') {
+            const pulse = Math.sin(this.elapsed * 14) * 0.22;
+            rig.leftArm.rotation.x = -2.35 + pulse;
+            rig.rightArm.rotation.x = -2.35 - pulse;
+          } else if (moving || this.opponentAction === 'walk') {
             const stride = Math.sin(this.elapsed * 11) * 0.65;
             rig.leftLeg.rotation.x = stride;
             rig.rightLeg.rotation.x = -stride;
@@ -1574,8 +1682,91 @@ export class HandsImpactEngine {
       const nowMs = performance.now();
       if (nowMs - this.lastArenaMovePush > 100 && this.onArenaMove) {
         this.lastArenaMovePush = nowMs;
-        this.onArenaMove(this.playerX, this.playerZ, this.playerYaw);
+        const myAct: 'idle' | 'walk' | 'charge' | 'cast' | 'slash' =
+          this.slashAnimTimer > 0
+            ? 'slash'
+            : this.castKick > 0.25
+              ? 'cast'
+              : this.chargingSpellId
+                ? 'charge'
+                : this.isWalking
+                  ? 'walk'
+                  : 'idle';
+        this.onArenaMove(this.playerX, this.playerZ, this.playerYaw, myAct);
       }
+    }
+
+    // 1.5 Animate live mirroring anime companion ("odamcha") & Kage Bunshin clones copying EVERY move!
+    if (this.slashAnimTimer > 0) this.slashAnimTimer -= dt;
+    const mirrorSpellColor = SPELL_MAP[this.chargingSpellId || this.activeSpellId].primaryColor;
+    for (let i = this.mirrorClones.length - 1; i >= 0; i--) {
+      const mc = this.mirrorClones[i];
+      if (mc.isTemporary) {
+        mc.life -= dt;
+        if (mc.life <= 0) {
+          this.vfx.spawnDenseSmokePlume(
+            mc.rig.root.position.clone().add(new THREE.Vector3(0, 3.5, 0)),
+            10,
+            '#cbd5e1',
+            '#ffffff',
+            0.85,
+            false,
+          );
+          this.scene.remove(mc.rig.root);
+          disposeCharacterAvatar(mc.rig);
+          this.mirrorClones.splice(i, 1);
+          continue;
+        }
+      }
+      mc.rig.root.visible = !this.inArenaMode;
+      if (this.inArenaMode) continue;
+
+      const sinM = Math.sin(this.playerYaw);
+      const cosM = Math.cos(this.playerYaw);
+      const tx = this.playerX + sinM * mc.forwardOffset + cosM * mc.sideOffset;
+      const tz = this.playerZ - cosM * mc.forwardOffset + sinM * mc.sideOffset;
+      const ty = groundHeightAt(tx, tz);
+      mc.rig.root.position.lerp(new THREE.Vector3(tx, ty, tz), 1 - Math.exp(-12 * dt));
+      mc.rig.root.rotation.y = THREE.MathUtils.damp(
+        mc.rig.root.rotation.y,
+        this.playerYaw + Math.PI,
+        12,
+        dt,
+      );
+
+      const rig = mc.rig;
+      if (this.slashAnimTimer > 0) {
+        rig.rightArm.rotation.x = -2.2 + Math.sin(this.elapsed * 28) * 1.45;
+        rig.leftArm.rotation.x = 0.4;
+        rig.bodyPivot.rotation.x = 0.22;
+      } else if (this.castKick > 0.25) {
+        rig.leftArm.rotation.x = -1.65;
+        rig.rightArm.rotation.x = -1.65;
+        rig.bodyPivot.rotation.x = 0.14;
+      } else if (this.chargingSpellId) {
+        const p = Math.sin(this.elapsed * 16) * 0.24;
+        rig.leftArm.rotation.x = -2.35 + p;
+        rig.rightArm.rotation.x = -2.35 - p;
+        rig.bodyPivot.rotation.x = -0.1;
+      } else if (this.isWalking) {
+        const stride = Math.sin(this.elapsed * 12) * 0.72;
+        rig.leftLeg.rotation.x = stride;
+        rig.rightLeg.rotation.x = -stride;
+        rig.leftArm.rotation.x = -stride * 0.75;
+        rig.rightArm.rotation.x = stride * 0.75;
+        rig.bodyPivot.position.y = Math.abs(Math.sin(this.elapsed * 12)) * 0.3;
+        rig.bodyPivot.rotation.x = 0.12;
+      } else {
+        const breath = Math.sin(this.elapsed * 3.0 + i) * 0.08;
+        rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
+        rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
+        rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, -0.35 + breath, 8, dt);
+        rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.35 - breath, 8, dt);
+        rig.bodyPivot.position.y = breath * 1.1;
+        rig.bodyPivot.rotation.x = THREE.MathUtils.damp(rig.bodyPivot.rotation.x, 0, 8, dt);
+      }
+      rig.auraRing.rotation.z = this.elapsed * (this.chargingSpellId ? 4.5 : 1.4);
+      (rig.auraRing.material as THREE.MeshBasicMaterial).color.set(mirrorSpellColor);
     }
 
     // 2. Smooth ground-hugging camera position (+ airborne launch when knocked back!)
@@ -1817,7 +2008,7 @@ export class HandsImpactEngine {
         }
         e.position.x += Math.sin(e.yaw) * moveSpd * dt;
         e.position.z += Math.cos(e.yaw) * moveSpd * dt;
-        if (Math.abs(e.position.x) > 850 || Math.abs(e.position.z) > 850) {
+        if (Math.abs(e.position.x) > 1800 || Math.abs(e.position.z) > 1800) {
           e.yaw += Math.PI * 0.7;
         }
         e.position.y = groundHeightAt(e.position.x, e.position.z);
@@ -1835,11 +2026,11 @@ export class HandsImpactEngine {
       }
     }
 
-    // 8. Drift high anime clouds across the colossal 4000m sky
+    // 8. Drift high anime clouds across the colossal 7200m sky
     for (let i = 0; i < this.village.clouds.length; i++) {
       const c = this.village.clouds[i];
       c.position.x += dt * (4.2 + i * 0.55);
-      if (c.position.x > 1600) c.position.x = -1600;
+      if (c.position.x > 2800) c.position.x = -2800;
     }
 
     this.vfx.update(dt, this.elapsed);
@@ -1900,6 +2091,11 @@ export class HandsImpactEngine {
     (this.arenaRingMesh.material as THREE.Material).dispose();
     disposeCharacterAvatar(this.opponentRig);
     this.opponentRig = null;
+    this.mirrorClones.forEach((mc) => {
+      this.scene.remove(mc.rig.root);
+      disposeCharacterAvatar(mc.rig);
+    });
+    this.mirrorClones = [];
     this.envRT.dispose();
     this.pmremGenerator.dispose();
     this.renderer.dispose();

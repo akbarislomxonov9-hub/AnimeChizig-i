@@ -8,7 +8,7 @@ import {
   getToonGradient,
 } from './toonTextures';
 
-export const WORLD_SIZE = 4000;
+export const WORLD_SIZE = 7200;
 
 /**
  * Winding road centerline X coordinate as a function of Z.
@@ -266,8 +266,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     new THREE.MeshToonMaterial({ color: 0x3a7033, gradientMap: toon3 }),
   );
 
-  // 1. SKY DOME (colossal 1200m world)
-  const skyGeo = trackGeo(new THREE.SphereGeometry(960, 32, 20));
+  // 1. SKY DOME (colossal 7200m world)
+  const skyGeo = trackGeo(new THREE.SphereGeometry(5600, 32, 20));
   const skyMat = trackMat(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -633,31 +633,44 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     addHouse(...s);
   }
 
-  // Generate 72 MORE colossal mansions, pagodas & district houses across 4 outer mega-cities (~108 total!)
-  const districtCenters: Array<{ prefix: string; name: string; cx: number; cz: number; teal: boolean }> = [
+  // Generate 120+ MORE colossal mansions, pagodas & towering sky-houses across 8 outer mega-cities (~160+ total!)
+  const districtCenters: Array<{ prefix: string; name: string; cx: number; cz: number; teal: boolean; giant?: boolean }> = [
     { prefix: 'west_city', name: 'G‘arb shahri', cx: -110, cz: -10, teal: false },
     { prefix: 'east_city', name: 'Sharq shahri', cx: 112, cz: -8, teal: true },
     { prefix: 'south_city', name: 'Janubiy shahar', cx: 0, cz: 108, teal: false },
     { prefix: 'north_city', name: 'Shimoliy qal‘a', cx: 0, cz: -112, teal: true },
+    // 4 NEW colossal outer diagonal mega-districts with giant 7x-8.5x houses!
+    { prefix: 'nw_mega', name: 'Shimol-G‘arb Metropol', cx: -210, cz: -195, teal: true, giant: true },
+    { prefix: 'ne_mega', name: 'Shimol-Sharq Metropol', cx: 215, cz: -190, teal: false, giant: true },
+    { prefix: 'sw_mega', name: 'Janub-G‘arb Mega', cx: -215, cz: 185, teal: false, giant: true },
+    { prefix: 'se_mega', name: 'Janub-Sharq Mega', cx: 210, cz: 190, teal: true, giant: true },
   ];
   districtCenters.forEach((d) => {
-    for (let i = 0; i < 18; i++) {
-      const col = (i % 6) - 2.5;
-      const row = Math.floor(i / 6) - 1;
-      const rx = d.cx + col * 19 + ((i % 3) - 1) * 3.5;
-      const rz = d.cz + row * 18 + (i % 2 === 0 ? 2 : -2);
-      const stories = i % 3 === 0 ? 2 : 1;
+    const count = d.giant ? 14 : 18;
+    for (let i = 0; i < count; i++) {
+      const col = (i % (d.giant ? 5 : 6)) - (d.giant ? 2 : 2.5);
+      const row = Math.floor(i / (d.giant ? 5 : 6)) - 1;
+      const spacing = d.giant ? 26 : 19;
+      const rx = d.cx + col * spacing + ((i % 3) - 1) * 4;
+      const rz = d.cz + row * (d.giant ? 24 : 18) + (i % 2 === 0 ? 3 : -3);
+      const stories = d.giant ? (i % 2 === 0 ? 2 : 1) : i % 3 === 0 ? 2 : 1;
       const teal = d.teal ? i % 3 !== 1 : i % 4 === 0;
       const rot = ((i * 0.45) % 1.2) - 0.6;
-      const scaleMul = stories === 2 ? 1.18 : 0.96 + (i % 3) * 0.1;
+      const scaleMul = d.giant
+        ? stories === 2
+          ? 1.72
+          : 1.42
+        : stories === 2
+          ? 1.24
+          : 1.0 + (i % 3) * 0.12;
       addHouse(
         `${d.prefix}_${i}`,
         `${d.name} uyi`,
         rx,
         rz,
-        6.8 + (i % 3) * 0.9,
-        3.5 + (i % 2) * 0.5,
-        5.2 + (i % 2) * 0.6,
+        7.2 + (i % 3) * 1.1,
+        3.7 + (i % 2) * 0.6,
+        5.5 + (i % 2) * 0.7,
         rot,
         stories,
         teal,
@@ -764,7 +777,7 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     }
   }
 
-  // 6. TITANIC SLICEABLE ANIME CLIFFS & MOUNTAINS framing the colossal 4000m mega-valley
+  // 6. TITANIC SLICEABLE ANIME CLIFFS & ULTRA-DISTANT HORIZON MOUNTAINS (7200m world!)
   const cliffDefs: Array<[number, number, number, number, number, boolean]> = [
     [-640, -180, 130, 260, 115, false],
     [-860, -480, 175, 360, 145, false],
@@ -780,15 +793,27 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     [350, -1010, 210, 440, 170, false],
     [0, -1240, 260, 520, 195, false],
     // Far titanic mountain ring
-    [-1120, -1180, 280, 460, 200, true],
-    [1140, -1160, 290, 490, 210, true],
-    [-1480, -160, 270, 410, 220, true],
-    [1490, -160, 275, 420, 220, true],
-    [-1240, 960, 280, 370, 220, true],
-    [1250, 950, 285, 380, 225, true],
-    [0, 1460, 320, 440, 220, true],
-    [-640, 1380, 265, 360, 200, true],
-    [660, 1380, 270, 370, 200, true],
+    [-1620, -1480, 320, 560, 240, true],
+    [1640, -1460, 340, 590, 250, true],
+    [-1980, -160, 320, 510, 260, true],
+    [1990, -160, 325, 520, 260, true],
+    [-1740, 1260, 330, 470, 250, true],
+    [1750, 1250, 335, 480, 255, true],
+    [0, 1960, 380, 540, 260, true],
+    [-840, 1880, 315, 460, 230, true],
+    [860, 1880, 320, 470, 230, true],
+    // ULTRA-DISTANT colossal horizon peaks ("juda olisda toglar" — 2400-3200m!)
+    [-2500, -2400, 520, 980, 420, true],
+    [0, -2950, 640, 1180, 480, true],
+    [2550, -2380, 540, 1020, 440, true],
+    [-2950, -400, 520, 900, 430, true],
+    [2980, -360, 540, 920, 440, true],
+    [-2650, 2100, 520, 840, 410, true],
+    [2680, 2050, 530, 860, 420, true],
+    [-1250, 2850, 540, 820, 410, true],
+    [1280, 2880, 560, 860, 430, true],
+    [-1450, -2780, 490, 940, 400, true],
+    [1480, -2760, 510, 960, 410, true],
   ];
 
   cliffDefs.forEach(([x, z, r, h, d, distant], idx) => {
@@ -1081,12 +1106,12 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     });
   }
 
-  // Sheep & Foxes roaming the bumpy meadow & giant hills
+  // Sheep & Foxes roaming across ALL central & outer mega-districts (40 animals!)
   const sheepBodyGeo = trackGeo(new THREE.IcosahedronGeometry(0.68, 0));
   const foxBodyGeo = trackGeo(new THREE.BoxGeometry(0.58, 0.52, 1.15));
   const tinyLegGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.45, 0.14));
 
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 40; i++) {
     const isFox = i % 3 === 0;
     const g = new THREE.Group();
     const matBody = isFox ? matFoxOrange : matSheepWool;
@@ -1105,6 +1130,17 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     addInkOutline(head, 1.08);
     g.add(head);
 
+    if (isFox) {
+      const tail = new THREE.Mesh(
+        trackGeo(new THREE.ConeGeometry(0.24, 0.95, 5)),
+        matFoxOrange,
+      );
+      tail.position.set(0, 0.85, -0.82);
+      tail.rotation.x = -1.1;
+      addInkOutline(tail, 1.07);
+      g.add(tail);
+    }
+
     const l1 = new THREE.Mesh(tinyLegGeo, matSheepDark);
     l1.position.set(-0.24, 0.25, 0.35);
     const l2 = new THREE.Mesh(tinyLegGeo, matSheepDark);
@@ -1115,11 +1151,13 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     l4.position.set(0.24, 0.25, -0.35);
     g.add(l1, l2, l3, l4);
 
-    const ax = (i % 2 === 0 ? -1 : 1) * (140 + ((i * 55) % 460));
-    const az = -420 + ((i * 92) % 920);
+    const ringAng = (i / 40) * Math.PI * 2 + (i % 4) * 0.22;
+    const ringDist = 200 + (i % 6) * 215;
+    const ax = Math.cos(ringAng) * ringDist;
+    const az = Math.sin(ringAng) * ringDist;
     const ay = groundHeightAt(ax, az);
     g.position.set(ax, ay, az);
-    g.scale.setScalar(3.6);
+    g.scale.setScalar(i % 5 === 0 ? 4.4 : 3.6);
     root.add(g);
 
     entities.push({
@@ -1130,8 +1168,8 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
       position: new THREE.Vector3(ax, ay, az),
       homePos: new THREE.Vector3(ax, ay, az),
       vel: new THREE.Vector3(),
-      yaw: i * 0.7,
-      speed: isFox ? 6.8 : 3.4,
+      yaw: ringAng,
+      speed: isFox ? 7.2 : 3.8,
       state: 'roam',
       walkPhase: i * 1.1,
       turnTimer: 1.8 + (i % 3),
@@ -1140,20 +1178,20 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
     });
   }
 
-  // Soaring valley birds circling high above the monumental castle and cliffs
+  // Soaring valley birds circling high above the colossal districts and distant mountains
   const wingGeo = trackGeo(new THREE.BoxGeometry(1.4, 0.08, 0.42));
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 18; i++) {
     const g = new THREE.Group();
     const lw = new THREE.Mesh(wingGeo, matBird);
     lw.position.set(-0.7, 0, 0);
     const rw = new THREE.Mesh(wingGeo, matBird);
     rw.position.set(0.7, 0, 0);
     g.add(lw, rw);
-    const bx = Math.cos(i * 0.8) * 320;
-    const bz = -200 + Math.sin(i * 0.8) * 280;
-    const by = 220 + (i % 3) * 48;
+    const bx = Math.cos((i / 18) * Math.PI * 2) * (320 + (i % 4) * 280);
+    const bz = Math.sin((i / 18) * Math.PI * 2) * (320 + (i % 3) * 280);
+    const by = 220 + (i % 4) * 58;
     g.position.set(bx, by, bz);
-    g.scale.setScalar(4.8);
+    g.scale.setScalar(5.4);
     root.add(g);
     entities.push({
       id: `bird_${i}`,
@@ -1164,7 +1202,7 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
       homePos: new THREE.Vector3(bx, by, bz),
       vel: new THREE.Vector3(),
       yaw: i * 0.9,
-      speed: 12 + (i % 3) * 3,
+      speed: 13 + (i % 3) * 3,
       state: 'roam',
       walkPhase: i * 1.4,
       turnTimer: 0,

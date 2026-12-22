@@ -16,6 +16,7 @@ import { MobileGestureGuide } from './components/MobileGestureGuide';
 import { ArenaLobbyModal } from './components/ArenaLobbyModal';
 import { JoinRequestToast } from './components/JoinRequestToast';
 import { ArenaBattleHud } from './components/ArenaBattleHud';
+import { TeleportMapModal } from './components/TeleportMapModal';
 import { ArenaClient } from './game/arenaClient';
 import {
   JoinRequest,
@@ -98,6 +99,7 @@ export default function App() {
   const [currentRoom, setCurrentRoom] = useState<MatchRoomState | null>(null);
   const [incomingRequest, setIncomingRequest] = useState<JoinRequest | null>(null);
   const [arenaStatusMsg, setArenaStatusMsg] = useState<string | null>(null);
+  const [mobileTeleportOpen, setMobileTeleportOpen] = useState(false);
 
   useEffect(() => {
     const check = () => {
@@ -234,9 +236,16 @@ export default function App() {
     arenaClientRef.current = client;
 
     engine.setArenaCallbacks(
-      (x, z, yaw) => {
+      (x, z, yaw, action) => {
         if (activeRoomIdRef.current) {
-          client.send({ type: 'player_move', roomId: activeRoomIdRef.current, x, z, yaw });
+          client.send({
+            type: 'player_move',
+            roomId: activeRoomIdRef.current,
+            x,
+            z,
+            yaw,
+            action,
+          });
         }
       },
       (spellId, targetX, targetZ, powerScale) => {
@@ -313,8 +322,8 @@ export default function App() {
     setIsMobile(mobile);
     if (mobile) {
       requestMobileLandscape();
-      // Keep camera 100% invisible on phone so the FULL 3D valley field is visible!
-      setCameraHidden(true);
+      // Keep a compact visible camera PiP window on phone!
+      setCameraHidden(false);
       setExpandCameraOnOpen(false);
     } else {
       setCameraHidden(false);
@@ -329,8 +338,9 @@ export default function App() {
     setIsMobile(mobile);
     if (mobile) {
       requestMobileLandscape();
-      // Auto-start invisible hand tracking on mobile for full buttonless gesture control
-      setCameraHidden(true);
+      // Auto-start compact visible camera PiP on mobile for instant hand tracking
+      setCameraHidden(false);
+      setExpandCameraOnOpen(false);
       setCameraOpen(true);
     }
     setEntered(true);
@@ -412,8 +422,55 @@ export default function App() {
         onDetection={handleDetection}
       />
 
-      {/* Mobile: ONLY compact side-edge gesture guide (ZERO buttons blocking the field!) */}
+      {/* Mobile: fast top Teleport button + instant zone jump strip! */}
+      {isMobile && entered && (
+        <div className="fixed left-2 top-2 right-[188px] z-30 flex items-center gap-1 overflow-x-auto no-scrollbar pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => setMobileTeleportOpen(true)}
+            className="comic-btn shrink-0 bg-[#0284c7] px-2.5 py-1 text-[10px] font-extrabold text-white cursor-pointer whitespace-nowrap"
+          >
+            ⚡ Teleport
+          </button>
+          <button
+            type="button"
+            onClick={() => setCameraHidden((v) => !v)}
+            className="comic-btn shrink-0 bg-[#f8f6f0] px-2 py-1 text-[10px] font-extrabold text-[#141923] cursor-pointer whitespace-nowrap"
+          >
+            {cameraHidden ? '📷 Ochish' : '📷 Kichik'}
+          </button>
+          {TELEPORT_LANDMARKS.slice(0, 6).map((lm) => (
+            <button
+              key={lm.id}
+              type="button"
+              onClick={() => handleTeleportToCoords(lm.x, lm.z, lm.nameUz)}
+              className="comic-btn shrink-0 bg-[#f8f6f0]/90 px-2 py-1 text-[9.5px] font-bold text-[#141923] cursor-pointer whitespace-nowrap"
+            >
+              {lm.nameUz}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Mobile: compact side-edge gesture & full spell explanation guide */}
       {isMobile && entered && !currentRoom?.guest && <MobileGestureGuide hud={hud} />}
+
+      {/* Mobile Teleport Map Modal */}
+      {isMobile && (
+        <TeleportMapModal
+          open={mobileTeleportOpen}
+          playerX={hud.playerX}
+          playerZ={hud.playerZ}
+          playerYaw={hud.playerYaw}
+          landmarks={TELEPORT_LANDMARKS}
+          teleportMode={hud.teleportMode}
+          onClose={() => setMobileTeleportOpen(false)}
+          onSelectSpot={handleTeleportToCoords}
+          onEnableAimMode={() => {
+            if (!hud.teleportMode) handleToggleTeleportMode();
+          }}
+        />
+      )}
 
       {/* Active 1v1 Arena Battle Health Bars & Victory Overlay */}
       {currentRoom &&

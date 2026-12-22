@@ -15,7 +15,7 @@ interface TeleportMapModalProps {
   onEnableAimMode: () => void;
 }
 
-const MAP_RANGE = 305;
+const MAP_RANGE = 1700;
 const SVG_SIZE = 320;
 
 function worldToSvg(x: number, z: number): { sx: number; sy: number } {
@@ -51,7 +51,7 @@ export function TeleportMapModal({
 
   const roadPath = useMemo(() => {
     const pts: string[] = [];
-    for (let z = -MAP_RANGE; z <= MAP_RANGE; z += 16) {
+    for (let z = -MAP_RANGE; z <= MAP_RANGE; z += 64) {
       const p = worldToSvg(roadCenterXAtZ(z), z);
       pts.push(`${z === -MAP_RANGE ? 'M' : 'L'}${p.sx.toFixed(1)},${p.sy.toFixed(1)}`);
     }
@@ -62,9 +62,9 @@ export function TeleportMapModal({
 
   const playerSvg = worldToSvg(playerX, playerZ);
   const pickedSvg = worldToSvg(picked.x, picked.z);
-  const castleSvg = worldToSvg(0, -48);
-  const crossLeft = worldToSvg(-175, 4);
-  const crossRight = worldToSvg(175, 4);
+  const castleSvg = worldToSvg(0, -240);
+  const crossLeft = worldToSvg(-1050, 18);
+  const crossRight = worldToSvg(1050, 18);
 
   const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -143,7 +143,7 @@ export function TeleportMapModal({
             />
 
             {/* Courtyard plaza */}
-            <circle cx={worldToSvg(0, -10).sx} cy={worldToSvg(0, -10).sy} r="28" fill="#d8c8a2" stroke="#9a8052" strokeWidth="2" />
+            <circle cx={worldToSvg(0, -50).sx} cy={worldToSvg(0, -50).sy} r="22" fill="#d8c8a2" stroke="#9a8052" strokeWidth="1.8" />
 
             {/* Monumental Castle */}
             <rect

@@ -77,8 +77,8 @@ export function WebcamPip({
     <div
       className={`comic-panel fixed left-2 sm:left-4 z-30 overflow-hidden transition-transform duration-150 ${
         expanded
-          ? 'bottom-24 w-[min(360px,62vw)] sm:w-[340px]'
-          : 'bottom-24 w-[184px] sm:w-[216px]'
+          ? 'bottom-2 sm:bottom-24 w-[min(320px,62vw)] sm:w-[340px]'
+          : 'bottom-2 sm:bottom-24 w-[134px] sm:w-[216px]'
       }`}
     >
       {/* Compact camera header bar */}
@@ -132,7 +132,7 @@ export function WebcamPip({
       {/* Live mirrored video + hand skeleton & walk/turn zone guides */}
       <div
         className={`relative w-full bg-[#1a202c] ${
-          expanded ? 'h-[44vh] max-h-[260px] sm:h-[224px]' : 'h-[118px] sm:h-[132px]'
+          expanded ? 'h-[40vh] max-h-[240px] sm:h-[224px]' : 'h-[92px] sm:h-[132px]'
         }`}
       >
         <video

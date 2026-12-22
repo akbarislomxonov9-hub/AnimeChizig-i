@@ -23,6 +23,9 @@ interface ActiveSummon {
   boltTimer?: number;
   boltsFired?: number;
   smokeTimer?: number;
+  legs?: THREE.Mesh[];
+  tails?: THREE.Group[];
+  bodySegs?: THREE.Mesh[];
 }
 
 /** Dedicated 3D animated summon engine for Colossal Titans & Mythic Bird Swarms! */
@@ -42,7 +45,11 @@ export class SummonEngine {
       id === 'titan_armor' ||
       id === 'bird_phoenix' ||
       id === 'bird_crows' ||
-      id === 'bird_thunder'
+      id === 'bird_thunder' ||
+      id === 'beast_wolf' ||
+      id === 'beast_dragon' ||
+      id === 'beast_nine_tails' ||
+      id === 'beast_turtle'
     );
   }
 
@@ -67,6 +74,22 @@ export class SummonEngine {
     }
     if (spell.id === 'bird_thunder') {
       this.spawnThunderbird(spell, target, scaleBoost, onImpact);
+      return;
+    }
+    if (spell.id === 'beast_wolf') {
+      this.spawnSilverWolf(spell, target, scaleBoost, onImpact);
+      return;
+    }
+    if (spell.id === 'beast_dragon') {
+      this.spawnGreenDragon(spell, target, scaleBoost, onImpact);
+      return;
+    }
+    if (spell.id === 'beast_nine_tails') {
+      this.spawnNineTails(spell, target, scaleBoost, onImpact);
+      return;
+    }
+    if (spell.id === 'beast_turtle') {
+      this.spawnArmoredTurtle(spell, target, scaleBoost, onImpact);
     }
   }
 
@@ -401,6 +424,297 @@ export class SummonEngine {
     });
   }
 
+  private spawnSilverWolf(
+    spell: SpellDefinition,
+    target: THREE.Vector3,
+    scaleBoost: number,
+    onImpact: (hitPos: THREE.Vector3) => void,
+  ) {
+    const g = new THREE.Group();
+    const furMat = new THREE.MeshToonMaterial({ color: 0xcbd5e1 });
+    const frostMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(11, 9.5, 22), furMat);
+    body.position.y = 14;
+    addInkOutline(body, 1.04);
+    g.add(body);
+
+    const mane = new THREE.Mesh(new THREE.DodecahedronGeometry(8.5, 0), frostMat);
+    mane.position.set(0, 17, 7);
+    addInkOutline(mane, 1.04);
+    g.add(mane);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(7.6, 7.2, 10.5), furMat);
+    head.position.set(0, 19.5, 14.5);
+    addInkOutline(head, 1.04);
+    g.add(head);
+
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.8, 6.2), furMat);
+    snout.position.set(0, 18.2, 20.5);
+    g.add(snout);
+
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(1.7, 5.2, 4), frostMat);
+      ear.position.set(s * 2.6, 25, 13.5);
+      g.add(ear);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.6), eyeMat);
+      eye.position.set(s * 2.1, 20.8, 19.8);
+      g.add(eye);
+    }
+
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(3.2, 16, 6), frostMat);
+    tail.position.set(0, 17, -15);
+    tail.rotation.x = -1.15;
+    g.add(tail);
+
+    const legs: THREE.Mesh[] = [];
+    const legGeo = new THREE.BoxGeometry(3.2, 11, 3.6);
+    const coords: Array<[number, number]> = [[-3.8, 7.5], [3.8, 7.5], [-3.8, -7.5], [3.8, -7.5]];
+    for (const [lx, lz] of coords) {
+      const l = new THREE.Mesh(legGeo, furMat);
+      l.position.set(lx, 5.5, lz);
+      addInkOutline(l, 1.04);
+      g.add(l);
+      legs.push(l);
+    }
+
+    g.scale.setScalar(1.8 * scaleBoost);
+    const startPos = new THREE.Vector3(target.x + 175, target.y, target.z + 120);
+    g.position.copy(startPos);
+    g.lookAt(target);
+    this.group.add(g);
+
+    this.vfx.spawnShockRing(target, '#94a3b8', spell.blastRadius * 1.1, false, 0.7);
+    this.active.push({
+      group: g,
+      kind: spell.id,
+      target: target.clone(),
+      age: 0,
+      life: 2.1,
+      impactDone: false,
+      onImpact,
+      spell,
+      legs,
+      chargeStart: startPos,
+      chargeEnd: target.clone().add(new THREE.Vector3(-42, 0, -28)),
+      smokeTimer: 0,
+    });
+  }
+
+  private spawnGreenDragon(
+    spell: SpellDefinition,
+    target: THREE.Vector3,
+    scaleBoost: number,
+    onImpact: (hitPos: THREE.Vector3) => void,
+  ) {
+    const g = new THREE.Group();
+    const scaleMat = new THREE.MeshToonMaterial({ color: 0x16a34a });
+    const bellyMat = new THREE.MeshToonMaterial({ color: 0xfef08a });
+    const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    const bodySegs: THREE.Mesh[] = [];
+    for (let i = 0; i < 12; i++) {
+      const r = i === 0 ? 6.2 : Math.max(2.2, 5.2 - i * 0.25);
+      const seg = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(r, 0),
+        i % 3 === 0 ? bellyMat : scaleMat,
+      );
+      addInkOutline(seg, 1.04, 0x052e16);
+      seg.position.set(0, 0, -i * 6.5);
+      g.add(seg);
+      bodySegs.push(seg);
+    }
+
+    // Dragon horns + whiskers on head segment
+    const head = bodySegs[0];
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(1.1, 8.5, 5), goldMat);
+      horn.position.set(s * 2.8, 5.2, -1.8);
+      horn.rotation.set(-0.6, 0, s * -0.4);
+      head.add(horn);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1.0, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      eye.position.set(s * 2.6, 1.8, 4.6);
+      head.add(eye);
+    }
+
+    g.scale.setScalar(1.9 * scaleBoost);
+    const startPos = new THREE.Vector3(target.x - 140, target.y + 185, target.z - 120);
+    g.position.copy(startPos);
+    this.group.add(g);
+
+    this.vfx.spawnShockRing(target, '#22c55e', spell.blastRadius * 1.25, false, 0.85);
+    this.active.push({
+      group: g,
+      kind: spell.id,
+      target: target.clone(),
+      age: 0,
+      life: 2.5,
+      impactDone: false,
+      onImpact,
+      spell,
+      bodySegs,
+      chargeStart: startPos,
+      smokeTimer: 0,
+    });
+  }
+
+  private spawnNineTails(
+    spell: SpellDefinition,
+    target: THREE.Vector3,
+    scaleBoost: number,
+    onImpact: (hitPos: THREE.Vector3) => void,
+  ) {
+    const g = new THREE.Group();
+    const furMat = new THREE.MeshToonMaterial({ color: 0xf97316 });
+    const tipMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(15, 13, 24), furMat);
+    body.position.y = 17;
+    addInkOutline(body, 1.04, 0x450a0a);
+    g.add(body);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(11.5, 10, 12.5), furMat);
+    head.position.set(0, 26, 12.5);
+    addInkOutline(head, 1.04, 0x450a0a);
+    g.add(head);
+
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(4.2, 8.5, 4), furMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 24.5, 21.5);
+    g.add(snout);
+
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(2.6, 11, 4), furMat);
+      ear.position.set(s * 4.2, 34, 11);
+      ear.rotation.z = s * -0.25;
+      addInkOutline(ear, 1.04, 0x450a0a);
+      g.add(ear);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.7), eyeMat);
+      eye.position.set(s * 3.1, 27.2, 18.8);
+      g.add(eye);
+    }
+
+    // 9 fanning flaming fox tails!
+    const tails: THREE.Group[] = [];
+    for (let t = 0; t < 9; t++) {
+      const tg = new THREE.Group();
+      const spread = (t - 4) * 0.24;
+      tg.position.set(0, 18, -11);
+      tg.rotation.y = spread;
+      tg.rotation.z = spread * 0.35;
+      const tailMesh = new THREE.Mesh(new THREE.ConeGeometry(3.2, 28, 6), furMat);
+      tailMesh.position.set(0, 12, -8);
+      tailMesh.rotation.x = -0.85;
+      addInkOutline(tailMesh, 1.03, 0x450a0a);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(2.8, 8, 8), tipMat);
+      tip.position.set(0, 21, -17);
+      tg.add(tailMesh, tip);
+      g.add(tg);
+      tails.push(tg);
+    }
+
+    const legs: THREE.Mesh[] = [];
+    const coords: Array<[number, number]> = [[-5.2, 8.5], [5.2, 8.5], [-5.2, -8.5], [5.2, -8.5]];
+    for (const [lx, lz] of coords) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(4.2, 13, 4.4), furMat);
+      leg.position.set(lx, 6.5, lz);
+      addInkOutline(leg, 1.04, 0x450a0a);
+      g.add(leg);
+      legs.push(leg);
+    }
+
+    g.scale.setScalar(1.9 * scaleBoost);
+    g.position.set(target.x, target.y - 75, target.z - 12);
+    this.group.add(g);
+
+    this.vfx.spawnShockRing(target, '#f97316', spell.blastRadius * 1.45, true, 0.95);
+    this.vfx.spawnDenseSmokePlume(target, 32, '#2e1008', '#fb923c', 1.85, true);
+
+    this.active.push({
+      group: g,
+      kind: spell.id,
+      target: target.clone(),
+      age: 0,
+      life: 2.9,
+      impactDone: false,
+      onImpact,
+      spell,
+      legs,
+      tails,
+      smokeTimer: 0,
+    });
+  }
+
+  private spawnArmoredTurtle(
+    spell: SpellDefinition,
+    target: THREE.Vector3,
+    scaleBoost: number,
+    onImpact: (hitPos: THREE.Vector3) => void,
+  ) {
+    const g = new THREE.Group();
+    const shellMat = new THREE.MeshToonMaterial({ color: 0x0f766e });
+    const stoneMat = new THREE.MeshToonMaterial({ color: 0x334155 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0x6ee7b7 });
+
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(20, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), shellMat);
+    shell.position.y = 8;
+    addInkOutline(shell, 1.04, 0x042f2e);
+    g.add(shell);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(19.5, 2.6, 8, 22), stoneMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 8.5;
+    g.add(rim);
+
+    // Glowing emerald crystal ridges on shell back
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(3.2, 11, 5), glowMat);
+      spike.position.set(Math.cos(ang) * 10, 21, Math.sin(ang) * 10);
+      spike.rotation.z = Math.cos(ang) * -0.45;
+      spike.rotation.x = Math.sin(ang) * 0.45;
+      g.add(spike);
+    }
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(10, 8.5, 13), stoneMat);
+    head.position.set(0, 11, 24);
+    addInkOutline(head, 1.04);
+    g.add(head);
+
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1.1, 6, 6), glowMat);
+      eye.position.set(s * 3.1, 12.6, 30.2);
+      g.add(eye);
+    }
+
+    const legGeo = new THREE.BoxGeometry(6.5, 9.5, 6.5);
+    const coords: Array<[number, number]> = [[-14, 12], [14, 12], [-14, -12], [14, -12]];
+    for (const [lx, lz] of coords) {
+      const leg = new THREE.Mesh(legGeo, stoneMat);
+      leg.position.set(lx, 4.75, lz);
+      addInkOutline(leg, 1.04);
+      g.add(leg);
+    }
+
+    g.scale.setScalar(1.75 * scaleBoost);
+    g.position.set(target.x, target.y + 92, target.z);
+    this.group.add(g);
+
+    this.active.push({
+      group: g,
+      kind: spell.id,
+      target: target.clone(),
+      age: 0,
+      life: 2.6,
+      impactDone: false,
+      onImpact,
+      spell,
+      smokeTimer: 0,
+    });
+  }
+
   private fireLightningBolt(pos: THREE.Vector3) {
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= 10; i++) {
@@ -551,6 +865,75 @@ export class SummonEngine {
             this.vfx.spawnCrater(s.target, s.spell.blastRadius * 0.72, true);
             s.onImpact(s.target);
           }
+        }
+      } else if (s.kind === 'beast_wolf' && s.chargeStart && s.chargeEnd) {
+        const p = Math.min(1, t * 1.45);
+        s.group.position.lerpVectors(s.chargeStart, s.chargeEnd, p);
+        s.group.position.y = s.target.y + Math.sin(p * Math.PI) * 28;
+        if (s.legs) {
+          s.legs.forEach((l, li) => {
+            l.rotation.x = Math.sin(elapsed * 22 + li * 1.5) * 0.85;
+          });
+        }
+        if (t >= 0.44 && !s.impactDone) {
+          s.impactDone = true;
+          this.vfx.spawnShockRing(s.target, '#e0f2fe', s.spell.blastRadius * 1.4, true, 0.85);
+          this.vfx.spawnDenseSmokePlume(s.target, 44, '#1e293b', '#cbd5e1', 1.8, false);
+          this.vfx.spawnSparks(s.target, '#bae6fd', '#ffffff', 42);
+          this.vfx.spawnCrater(s.target, s.spell.blastRadius * 0.75, true);
+          s.onImpact(s.target);
+        }
+      } else if (s.kind === 'beast_dragon' && s.chargeStart) {
+        const dive = THREE.MathUtils.smoothstep(t, 0, 0.65);
+        s.group.position.lerpVectors(s.chargeStart, s.target, dive);
+        s.group.lookAt(s.target);
+        if (s.bodySegs) {
+          s.bodySegs.forEach((seg, si) => {
+            seg.position.x = Math.sin(elapsed * 10 - si * 0.55) * (si * 1.4);
+            seg.position.y = Math.cos(elapsed * 8 - si * 0.55) * (si * 0.8);
+          });
+        }
+        if (t >= 0.62 && !s.impactDone) {
+          s.impactDone = true;
+          this.vfx.spawnShockRing(s.target, '#22c55e', s.spell.blastRadius * 1.55, true, 0.95);
+          this.vfx.spawnShockRing(s.target, '#fef08a', s.spell.blastRadius * 1.9, false, 0.82);
+          this.vfx.spawnDenseSmokePlume(s.target, 52, '#143322', '#86efac', 2.0, false);
+          this.vfx.spawnSparks(s.target, '#22c55e', '#fef08a', 46);
+          this.vfx.spawnCrater(s.target, s.spell.blastRadius * 0.8, true);
+          s.onImpact(s.target);
+          s.group.visible = false;
+        }
+      } else if (s.kind === 'beast_nine_tails') {
+        const rise = THREE.MathUtils.smoothstep(t, 0, 0.34);
+        const sink = t > 0.74 ? THREE.MathUtils.smoothstep(t, 0.74, 1.0) : 0;
+        s.group.position.y = s.target.y - 75 + rise * 75 - sink * 85;
+        if (s.tails) {
+          s.tails.forEach((tg, ti) => {
+            tg.rotation.x = Math.sin(elapsed * 6 + ti * 0.7) * 0.22;
+          });
+        }
+        if (t >= 0.45 && !s.impactDone) {
+          s.impactDone = true;
+          this.vfx.spawnShockRing(s.target, '#f97316', s.spell.blastRadius * 1.55, true, 1.05);
+          this.vfx.spawnShockRing(s.target, '#dc2626', s.spell.blastRadius * 2.0, false, 0.9);
+          this.vfx.spawnDenseSmokePlume(s.target, 58, '#2e1008', '#fb923c', 2.25, true);
+          this.vfx.spawnSparks(s.target, '#f97316', '#fef08a', 52);
+          this.vfx.spawnCrater(s.target, s.spell.blastRadius * 0.88, false);
+          s.onImpact(s.target);
+        }
+      } else if (s.kind === 'beast_turtle') {
+        const slamT = Math.min(1, t / 0.36);
+        const eased = slamT * slamT;
+        const sink = t > 0.72 ? THREE.MathUtils.smoothstep(t, 0.72, 1.0) : 0;
+        s.group.position.y = s.target.y + 92 * (1 - eased) - sink * 80;
+        if (t >= 0.36 && !s.impactDone) {
+          s.impactDone = true;
+          this.vfx.spawnShockRing(s.target, '#0f766e', s.spell.blastRadius * 1.6, true, 1.05);
+          this.vfx.spawnShockRing(s.target, '#a7f3d0', s.spell.blastRadius * 2.05, false, 0.9);
+          this.vfx.spawnDenseSmokePlume(s.target, 58, '#1f2933', '#52606d', 2.3, false);
+          this.vfx.spawnSparks(s.target, '#6ee7b7', '#ffffff', 42);
+          this.vfx.spawnCrater(s.target, s.spell.blastRadius * 0.9, false);
+          s.onImpact(s.target);
         }
       }
 

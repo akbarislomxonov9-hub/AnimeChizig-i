@@ -725,6 +725,174 @@ export class VfxEngine {
       return;
     }
 
+    // 3.25 CORE ELEMENTAL SPELLS (Olov, Suv, Yer, Shamol)
+    if (spell.id === 'elem_fire') {
+      // Surging majestic wall of roaring fire!
+      const wallGroup = new THREE.Group();
+      const wallW = 54 * (0.85 + pScale * 0.25);
+      for (let i = 0; i < 11; i++) {
+        const fh = (22 + (i % 3) * 14) * (0.85 + pScale * 0.2);
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(5.8 + (i % 2) * 2.2, fh, 6),
+          new THREE.MeshBasicMaterial({
+            color: i % 2 === 0 ? '#ff4d00' : '#ffe066',
+            transparent: true,
+            opacity: 0.92,
+          }),
+        );
+        cone.position.set((i - 5) * (wallW / 10), fh * 0.45, Math.sin(i * 1.1) * 4);
+        wallGroup.add(cone);
+      }
+      wallGroup.position.copy(handWorldPos);
+      wallGroup.lookAt(target);
+      this.group.add(wallGroup);
+      this.projectiles.push({
+        mesh: wallGroup,
+        start: handWorldPos.clone(),
+        target: target.clone(),
+        t: 0,
+        duration: 0.56,
+        spell,
+        noTumble: true,
+        onHit: (pos) => {
+          this.spawnShockRing(pos, '#ff4d00', scaledRadius * 1.45, true, 0.92);
+          this.spawnShockRing(pos, '#ffe066', scaledRadius * 1.8, false, 0.78);
+          this.spawnDenseSmokePlume(pos, scaledSmoke, '#1f120d', '#7a2e16', 1.85 * pScale, true);
+          this.spawnSparks(pos, '#ff4d00', '#ffe066', 54);
+          this.spawnCrater(pos, scaledRadius * 0.75, false);
+          onImpact(pos);
+        },
+      });
+      return;
+    }
+
+    if (spell.id === 'elem_water') {
+      // Surging azure tsunami tidal wave!
+      const waveGroup = new THREE.Group();
+      const waveGeo = new THREE.CylinderGeometry(11 * pScale, 15 * pScale, 58 * (0.8 + pScale * 0.25), 14, 1, false, 0, Math.PI * 1.15);
+      waveGeo.rotateZ(Math.PI / 2);
+      const waveMesh = new THREE.Mesh(
+        waveGeo,
+        new THREE.MeshBasicMaterial({
+          color: '#0284c7',
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+        }),
+      );
+      const foam = new THREE.Mesh(
+        new THREE.BoxGeometry(58 * (0.8 + pScale * 0.25), 4.2, 6.2),
+        new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.94 }),
+      );
+      foam.position.set(0, 10 * pScale, 8 * pScale);
+      waveGroup.add(waveMesh, foam);
+      waveGroup.position.copy(handWorldPos);
+      waveGroup.lookAt(target);
+      this.group.add(waveGroup);
+      this.projectiles.push({
+        mesh: waveGroup,
+        start: handWorldPos.clone(),
+        target: target.clone(),
+        t: 0,
+        duration: 0.62,
+        spell,
+        noTumble: true,
+        onHit: (pos) => {
+          this.spawnShockRing(pos, '#0284c7', scaledRadius * 1.55, true, 0.95);
+          this.spawnShockRing(pos, '#bae6fd', scaledRadius * 1.95, false, 0.82);
+          this.spawnDenseSmokePlume(pos, scaledSmoke, '#0c2d48', '#38bdf8', 1.7 * pScale, false);
+          this.spawnSparks(pos, '#38bdf8', '#e0f2fe', 48);
+          this.spawnCrater(pos, scaledRadius * 0.72, true);
+          onImpact(pos);
+        },
+      });
+      return;
+    }
+
+    if (spell.id === 'elem_earth') {
+      // Erupting ring of jagged stone mountain spires!
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const r = (i % 2 === 0 ? 0.35 : 0.72) * scaledRadius * 0.42;
+        const h = (28 + (i % 4) * 12) * (0.85 + pScale * 0.22);
+        const spire = new THREE.Mesh(
+          new THREE.ConeGeometry(5.5 + (i % 2) * 2.4, h, 5),
+          new THREE.MeshToonMaterial({ color: i % 2 === 0 ? 0x78552b : 0x57534e }),
+        );
+        addInkOutline(spire, 1.045, 0x1c1917);
+        spire.position.set(
+          target.x + Math.cos(ang) * r,
+          target.y + h * 0.4,
+          target.z + Math.sin(ang) * r,
+        );
+        spire.rotation.set(Math.sin(ang) * 0.28, ang, Math.cos(ang) * -0.28);
+        this.group.add(spire);
+        this.shockRings.push({
+          mesh: spire,
+          age: 0,
+          life: 1.55,
+          maxScale: 1.25,
+          isDome: false,
+        });
+      }
+      this.spawnShockRing(target, '#a16207', scaledRadius * 1.45, true, 0.9);
+      this.spawnDenseSmokePlume(target, scaledSmoke, '#2c2219', '#a8a29e', 1.85 * pScale, false);
+      this.spawnSparks(target, '#d6c199', '#78552b', 38);
+      this.spawnCrater(target, scaledRadius * 0.85, false);
+      onImpact(target);
+      return;
+    }
+
+    if (spell.id === 'elem_wind') {
+      // Giant spinning emerald-white tornado vortex!
+      const vortex = new THREE.Group();
+      for (let i = 0; i < 8; i++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(6 + i * 3.8, 1.25, 6, 26),
+          new THREE.MeshBasicMaterial({
+            color: i % 2 === 0 ? '#10b981' : '#ecfdf5',
+            transparent: true,
+            opacity: 0.88,
+          }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = i * 9.5;
+        vortex.add(ring);
+      }
+      vortex.position.set(target.x, target.y, target.z);
+      this.group.add(vortex);
+      let age = 0;
+      const spin = () => {
+        age += 0.016;
+        const f = Math.min(1, age / 1.45);
+        vortex.rotation.y += 0.28;
+        vortex.scale.set(1 + f * 0.65, 1 + f * 0.45, 1 + f * 0.65);
+        vortex.children.forEach((c) => {
+          if (c instanceof THREE.Mesh) {
+            (c.material as THREE.MeshBasicMaterial).opacity = 0.88 * (1 - f);
+          }
+        });
+        if (f < 1) {
+          requestAnimationFrame(spin);
+        } else {
+          this.group.remove(vortex);
+          vortex.traverse((o) => {
+            if (o instanceof THREE.Mesh) {
+              o.geometry.dispose();
+              (o.material as THREE.Material).dispose();
+            }
+          });
+        }
+      };
+      requestAnimationFrame(spin);
+      this.spawnShockRing(target, '#10b981', scaledRadius * 1.55, false, 0.9);
+      this.spawnDenseSmokePlume(target, scaledSmoke, '#173830', '#a7f3d0', 1.85 * pScale, false);
+      this.spawnSparks(target, '#10b981', '#ecfdf5', 44);
+      this.spawnCrater(target, scaledRadius * 0.72, false);
+      onImpact(target);
+      return;
+    }
+
     // 3.3 Custom bespoke multi-part 3D projectiles for Hollow Purple, Black Hole, Flame Arrow, Ice Dragon, Rasengan & Spirit Bomb
     const projGroup = new THREE.Group();
     let noTumble = false;

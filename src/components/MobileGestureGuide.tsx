@@ -88,7 +88,7 @@ export function MobileGestureGuide({ hud }: MobileGestureGuideProps) {
             </div>
 
             <div className="mb-1 mt-2 border-t border-[#141923]/25 pt-1.5 font-display text-[10px] font-extrabold uppercase tracking-wide text-[#141923]">
-              16 sehr ishoralari
+              31 sehr va tushuntirish
             </div>
 
             <div className="flex flex-col gap-1">
@@ -112,11 +112,18 @@ export function MobileGestureGuide({ hud }: MobileGestureGuideProps) {
                         {s.nameUz}
                       </div>
                       <div
-                        className={`truncate text-[8.5px] ${
+                        className={`truncate text-[8.5px] font-semibold ${
                           active ? 'text-[#cbd2df]' : 'text-[#555e6f]'
                         }`}
                       >
                         {s.gestureShort}
+                      </div>
+                      <div
+                        className={`mt-0.5 text-[8px] leading-snug ${
+                          active ? 'text-[#e2e8f0]' : 'text-[#475569]'
+                        }`}
+                      >
+                        {s.descriptionUz}
                       </div>
                     </div>
                   </div>

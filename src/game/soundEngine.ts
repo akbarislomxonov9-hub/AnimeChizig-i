@@ -463,6 +463,58 @@ export class AnimeSoundEngine {
       accent.frequency.exponentialRampToValueAtTime(88, now + 0.6);
       accentGain.gain.setValueAtTime(0.2, now);
       accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    } else if (spell.id === 'elem_fire') {
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(420, now);
+      accent.frequency.exponentialRampToValueAtTime(75, now + 0.9);
+      accentGain.gain.setValueAtTime(0.22, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+    } else if (spell.id === 'elem_water') {
+      accent.type = 'sine';
+      accent.frequency.setValueAtTime(260, now);
+      accent.frequency.exponentialRampToValueAtTime(620, now + 0.16);
+      accent.frequency.exponentialRampToValueAtTime(95, now + 0.85);
+      accentGain.gain.setValueAtTime(0.2, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    } else if (spell.id === 'elem_earth') {
+      accent.type = 'square';
+      accent.frequency.setValueAtTime(110, now);
+      accent.frequency.exponentialRampToValueAtTime(32, now + 0.95);
+      accentGain.gain.setValueAtTime(0.26, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+    } else if (spell.id === 'elem_wind') {
+      accent.type = 'triangle';
+      accent.frequency.setValueAtTime(920, now);
+      accent.frequency.exponentialRampToValueAtTime(240, now + 0.72);
+      accentGain.gain.setValueAtTime(0.18, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+    } else if (spell.id === 'beast_wolf') {
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(420, now);
+      accent.frequency.exponentialRampToValueAtTime(760, now + 0.2);
+      accent.frequency.exponentialRampToValueAtTime(240, now + 0.72);
+      accentGain.gain.setValueAtTime(0.17, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+    } else if (spell.id === 'beast_dragon' || spell.id === 'beast_turtle') {
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(spell.id === 'beast_dragon' ? 148 : 84, now);
+      accent.frequency.exponentialRampToValueAtTime(30, now + 1.2);
+      accentGain.gain.setValueAtTime(0.26, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+    } else if (spell.id === 'beast_nine_tails') {
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(860, now);
+      accent.frequency.exponentialRampToValueAtTime(1450, now + 0.14);
+      accent.frequency.exponentialRampToValueAtTime(120, now + 0.9);
+      accentGain.gain.setValueAtTime(0.2, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.96);
+    } else if (spell.id === 'shadow_clone') {
+      // Iconic Kage Bunshin crisp smoke pop!
+      accent.type = 'triangle';
+      accent.frequency.setValueAtTime(640, now);
+      accent.frequency.exponentialRampToValueAtTime(160, now + 0.14);
+      accentGain.gain.setValueAtTime(0.26, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     } else {
       accent.type = 'triangle';
       accent.frequency.setValueAtTime(280, now);
