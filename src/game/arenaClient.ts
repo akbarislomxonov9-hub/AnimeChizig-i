@@ -44,6 +44,7 @@ interface PosPacket {
 
 const NAMESPACE = 'qol-sehri/arena/v2';
 const ROOMS_WILDCARD = `${NAMESPACE}/rooms/+`;
+const GLOBAL_LOCK_TOPIC = `${NAMESPACE}/global/lock`;
 const HEARTBEAT_MS = 15_000;
 const STALE_ROOM_MS = 75_000;
 const ATTACK_COOLDOWN_MS = 260;
@@ -85,6 +86,12 @@ function isValidStatus(s: unknown): s is MatchRoomStatus {
   return s === 'open' || s === 'pending' || s === 'locked' || s === 'finished';
 }
 
+function clampMaxPlayers(val: unknown): number {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return 2;
+  return Math.max(2, Math.min(10, n));
+}
+
 function parseRetainedRecord(raw: string): RetainedRoomRecord | null {
   try {
     const obj = JSON.parse(raw) as Partial<RetainedRoomRecord>;
@@ -92,6 +99,11 @@ function parseRetainedRecord(raw: string): RetainedRoomRecord | null {
     if (typeof obj.serverName !== 'string' || !isValidStatus(obj.status)) return null;
     const heartbeatAt = Number(obj.heartbeatAt);
     if (!Number.isFinite(heartbeatAt)) return null;
+    const maxPlayers = clampMaxPlayers(obj.maxPlayers);
+    const rawCount = Math.round(Number(obj.playerCount));
+    const playerCount = Number.isFinite(rawCount)
+      ? Math.max(1, Math.min(maxPlayers, rawCount))
+      : 1;
     return {
       id: obj.id.slice(0, 40),
       hostId: obj.hostId.slice(0, 40),
@@ -102,7 +114,8 @@ function parseRetainedRecord(raw: string): RetainedRoomRecord | null {
       guestName: typeof obj.guestName === 'string' ? cleanText(obj.guestName, 'Jangchi 2', 20) : null,
       guestFighterId:
         typeof obj.guestFighterId === 'string' ? getFighter(obj.guestFighterId).id : null,
-      playerCount: obj.playerCount === 2 ? 2 : 1,
+      playerCount,
+      maxPlayers,
       createdAt: Number.isFinite(Number(obj.createdAt)) ? Number(obj.createdAt) : Date.now(),
       heartbeatAt,
     };
@@ -112,6 +125,7 @@ function parseRetainedRecord(raw: string): RetainedRoomRecord | null {
 }
 
 function roomToSummary(room: MatchRoomState): RetainedRoomRecord {
+  const extraCount = room.extraPlayers ? room.extraPlayers.length : 0;
   return {
     id: room.id,
     hostId: room.host.id,
@@ -125,7 +139,8 @@ function roomToSummary(room: MatchRoomState): RetainedRoomRecord {
       : room.pendingRequest
         ? room.pendingRequest.guestFighterId
         : null,
-    playerCount: room.guest ? 2 : 1,
+    playerCount: 1 + (room.guest ? 1 : 0) + extraCount,
+    maxPlayers: clampMaxPlayers(room.maxPlayers),
     createdAt: room.createdAt,
     heartbeatAt: Date.now(),
   };
@@ -165,6 +180,7 @@ export class ArenaClient {
   private readonly clientId: string;
   private directory = new Map<string, RetainedRoomRecord>();
   private activeRoom: MatchRoomState | null = null;
+  private globalBlocked = false;
   private subscribedRoomId: string | null = null;
   private pendingJoinRoomId: string | null = null;
   private pendingJoinRequest: JoinRequest | null = null;
@@ -255,11 +271,52 @@ export class ArenaClient {
       return;
     }
 
+    if (msg.type === 'block_all_servers') {
+      this.globalBlocked = Boolean(msg.blocked);
+      this.client.publish(
+        GLOBAL_LOCK_TOPIC,
+        JSON.stringify({ blocked: this.globalBlocked, at: Date.now(), by: this.clientId }),
+        { qos: 1, retain: true },
+      );
+      if (this.globalBlocked) {
+        // Close/lock all currently tracked rooms locally & close our hosted room if open
+        if (this.activeRoom && this.activeRoom.host.id === this.clientId) {
+          this.activeRoom.status = 'locked';
+          this.activeRoom.pendingRequest = null;
+          this.publishRetainedRoom(this.activeRoom.id, roomToSummary(this.activeRoom));
+          this.directory.set(this.activeRoom.id, roomToSummary(this.activeRoom));
+          this.onMessage({ type: 'room_state', room: cloneRoom(this.activeRoom) });
+        }
+        for (const rec of this.directory.values()) {
+          rec.status = 'locked';
+        }
+        this.emitRooms();
+      } else {
+        if (this.activeRoom && this.activeRoom.host.id === this.clientId && !this.activeRoom.guest) {
+          this.activeRoom.status = 'open';
+          this.publishRetainedRoom(this.activeRoom.id, roomToSummary(this.activeRoom));
+          this.directory.set(this.activeRoom.id, roomToSummary(this.activeRoom));
+          this.onMessage({ type: 'room_state', room: cloneRoom(this.activeRoom) });
+        }
+        this.emitRooms();
+      }
+      this.onMessage({ type: 'global_block_state', blocked: this.globalBlocked });
+      return;
+    }
+
     if (msg.type === 'create_room') {
+      if (this.globalBlocked) {
+        this.onMessage({
+          type: 'error',
+          message: 'Barcha serverlar bloklangan. Avval «Serverlarni ochish» tugmasini bosing.',
+        });
+        return;
+      }
       this.leaveCurrentLocalState(true);
       const fighter = getFighter(msg.fighterId);
       const hostName = cleanText(msg.hostName, 'O‘yinchi 1', 20);
       const serverName = cleanText(msg.serverName, `${hostName} serveri`, 32);
+      const maxPlayers = clampMaxPlayers(msg.maxPlayers ?? 2);
       const room: MatchRoomState = {
         id: genId('srv'),
         serverName,
@@ -276,6 +333,8 @@ export class ArenaClient {
           yaw: 0,
         },
         guest: null,
+        extraPlayers: [],
+        maxPlayers,
         pendingRequest: null,
         winnerId: null,
         winnerName: null,
@@ -292,17 +351,33 @@ export class ArenaClient {
     }
 
     if (msg.type === 'request_join') {
+      if (this.globalBlocked) {
+        this.onMessage({
+          type: 'join_rejected',
+          roomId: msg.roomId,
+          reason: 'Barcha serverlar bloklangan!',
+        });
+        return;
+      }
       const target = this.directory.get(msg.roomId);
       if (!target) {
         this.onMessage({ type: 'join_rejected', roomId: msg.roomId, reason: 'Server topilmadi.' });
         return;
       }
       if (target.hostId === this.clientId) return;
-      if (target.status === 'locked' || target.status === 'finished') {
+      if (target.playerCount >= target.maxPlayers) {
         this.onMessage({
           type: 'join_rejected',
           roomId: msg.roomId,
-          reason: 'Bu server bloklangan (1 ga 1 jang ketmoqda).',
+          reason: `Server to‘lgan (${target.playerCount}/${target.maxPlayers}).`,
+        });
+        return;
+      }
+      if (target.status === 'locked' && target.playerCount >= target.maxPlayers) {
+        this.onMessage({
+          type: 'join_rejected',
+          roomId: msg.roomId,
+          reason: 'Bu server bloklangan yoki to‘lgan.',
         });
         return;
       }
@@ -345,6 +420,8 @@ export class ArenaClient {
           yaw: 0,
         },
         guest: null,
+        extraPlayers: [],
+        maxPlayers: target.maxPlayers,
         pendingRequest: req,
         winnerId: null,
         winnerName: null,
@@ -399,28 +476,38 @@ export class ArenaClient {
         return;
       }
 
-      // Host pressed HA -> atomically LOCK server & launch BOTH fighters into the 3D courtyard!
+      // Host pressed HA -> admit player! Lock room when player limit (maxPlayers) is reached.
       const hostFighter = getFighter(room.host.fighterId);
       const guestFighter = getFighter(req.guestFighterId);
-      room.status = 'locked';
-      room.winnerId = null;
-      room.winnerName = null;
-      room.host.hp = hostFighter.maxHp;
-      room.host.maxHp = hostFighter.maxHp;
-      room.host.x = 0;
-      room.host.z = 26;
-      room.host.yaw = 0;
-      room.guest = {
-        id: req.guestId,
-        name: req.guestName,
-        fighterId: guestFighter.id,
-        appearance: sanitizeAppearance(req.guestAppearance, guestFighter.id),
-        hp: guestFighter.maxHp,
-        maxHp: guestFighter.maxHp,
-        x: 0,
-        z: -26,
-        yaw: Math.PI,
-      };
+      if (!room.extraPlayers) room.extraPlayers = [];
+      if (!room.guest) {
+        room.winnerId = null;
+        room.winnerName = null;
+        room.host.hp = hostFighter.maxHp;
+        room.host.maxHp = hostFighter.maxHp;
+        room.host.x = 0;
+        room.host.z = 26;
+        room.host.yaw = 0;
+        room.guest = {
+          id: req.guestId,
+          name: req.guestName,
+          fighterId: guestFighter.id,
+          appearance: sanitizeAppearance(req.guestAppearance, guestFighter.id),
+          hp: guestFighter.maxHp,
+          maxHp: guestFighter.maxHp,
+          x: 0,
+          z: -26,
+          yaw: Math.PI,
+        };
+      } else {
+        room.extraPlayers.push({
+          id: req.guestId,
+          name: req.guestName,
+          fighterId: guestFighter.id,
+        });
+      }
+      const totalNow = 1 + (room.guest ? 1 : 0) + room.extraPlayers.length;
+      room.status = totalNow >= room.maxPlayers ? 'locked' : 'locked';
       this.publishRetainedRoom(room.id, roomToSummary(room));
       this.directory.set(room.id, roomToSummary(room));
       this.emitRooms();
@@ -575,6 +662,7 @@ export class ArenaClient {
       this.connected = true;
       this.onStatus(true);
       c.subscribe(ROOMS_WILDCARD, { qos: 1 });
+      c.subscribe(GLOBAL_LOCK_TOPIC, { qos: 1 });
       if (this.activeRoom) {
         this.subscribeRoom(this.activeRoom.id);
         if (this.activeRoom.host.id === this.clientId) {
@@ -730,6 +818,27 @@ export class ArenaClient {
   }
 
   private handleMqttMessage(topic: string, raw: string) {
+    if (topic === GLOBAL_LOCK_TOPIC) {
+      try {
+        const parsed = JSON.parse(raw) as { blocked?: boolean };
+        this.globalBlocked = Boolean(parsed?.blocked);
+        if (this.globalBlocked) {
+          for (const rec of this.directory.values()) {
+            rec.status = 'locked';
+          }
+          if (this.activeRoom && this.activeRoom.host.id === this.clientId) {
+            this.activeRoom.pendingRequest = null;
+            this.activeRoom.status = 'locked';
+            this.onMessage({ type: 'room_state', room: cloneRoom(this.activeRoom) });
+          }
+          this.emitRooms();
+        }
+        this.onMessage({ type: 'global_block_state', blocked: this.globalBlocked });
+      } catch {
+        // ignore invalid global lock packet
+      }
+      return;
+    }
     const roomsPrefix = `${NAMESPACE}/rooms/`;
     if (topic.startsWith(roomsPrefix)) {
       const roomId = topic.slice(roomsPrefix.length);
@@ -739,6 +848,7 @@ export class ArenaClient {
       } else {
         const rec = parseRetainedRecord(raw);
         if (rec && Date.now() - rec.heartbeatAt <= STALE_ROOM_MS) {
+          if (this.globalBlocked) rec.status = 'locked';
           this.directory.set(rec.id, rec);
         } else {
           this.directory.delete(roomId);
@@ -810,20 +920,28 @@ export class ArenaClient {
         guestAppearance: sanitizeAppearance(reqRaw.guestAppearance, reqRaw.guestFighterId),
         requestedAt: Date.now(),
       };
-      if (room.status !== 'open') {
+      const extraCount = room.extraPlayers ? room.extraPlayers.length : 0;
+      const curCount = 1 + (room.guest ? 1 : 0) + extraCount;
+      if (this.globalBlocked) {
         this.publishCtrl(room.id, {
           kind: 'join_rejected',
           fromId: this.clientId,
           targetId: req.guestId,
-          reason:
-            room.status === 'locked'
-              ? 'Server bloklangan (jang ketmoqda).'
-              : 'Serverda boshqa so‘rov ko‘rib chiqilmoqda.',
+          reason: 'Barcha serverlar bloklangan!',
+        });
+        return;
+      }
+      if (curCount >= room.maxPlayers) {
+        this.publishCtrl(room.id, {
+          kind: 'join_rejected',
+          fromId: this.clientId,
+          targetId: req.guestId,
+          reason: `Server to‘lgan (${curCount}/${room.maxPlayers}).`,
         });
         return;
       }
       room.pendingRequest = req;
-      room.status = 'pending';
+      if (!room.guest) room.status = 'pending';
       this.publishRetainedRoom(room.id, roomToSummary(room));
       this.directory.set(room.id, roomToSummary(room));
       this.emitRooms();

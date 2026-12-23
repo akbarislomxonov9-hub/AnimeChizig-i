@@ -15,13 +15,16 @@ interface ArenaLobbyModalProps {
   currentRoom: MatchRoomState | null;
   myClientId: string | null;
   statusMessage: string | null;
+  allBlocked: boolean;
   onClose: () => void;
   onRefresh: () => void;
+  onToggleBlockAll: () => void;
   onCreateRoom: (
     serverName: string,
     hostName: string,
     fighterId: string,
     appearance: CharacterAppearance,
+    maxPlayers: number,
   ) => void;
   onRequestJoin: (
     roomId: string,
@@ -40,8 +43,10 @@ export function ArenaLobbyModal({
   currentRoom,
   myClientId,
   statusMessage,
+  allBlocked,
   onClose,
   onRefresh,
+  onToggleBlockAll,
   onCreateRoom,
   onRequestJoin,
   onCancelJoin,
@@ -50,6 +55,7 @@ export function ArenaLobbyModal({
   const [tab, setTab] = useState<'list' | 'create'>('list');
   const [serverName, setServerName] = useState('Kuchlilar Arenasi');
   const [playerName, setPlayerName] = useState('');
+  const [maxPlayers, setMaxPlayers] = useState(2);
   const [selectedFighter, setSelectedFighter] = useState(FIGHTERS[0].id);
   const [appearance, setAppearance] = useState<CharacterAppearance>({
     ...FIGHTERS[0].defaultAppearance,
@@ -76,7 +82,7 @@ export function ArenaLobbyModal({
   const handleCreate = () => {
     const cleanName = playerName.trim() || 'Jangchi 1';
     const cleanSrv = serverName.trim() || `${cleanName} serveri`;
-    onCreateRoom(cleanSrv, cleanName, selectedFighter, appearance);
+    onCreateRoom(cleanSrv, cleanName, selectedFighter, appearance, maxPlayers);
     setTab('list');
   };
 
@@ -108,6 +114,28 @@ export function ArenaLobbyModal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onClick={onToggleBlockAll}
+              className={`comic-btn flex items-center gap-1 px-2 py-1 text-[10px] font-extrabold whitespace-nowrap cursor-pointer ${
+                allBlocked
+                  ? 'bg-[#16a34a] text-white'
+                  : 'bg-[#dc2626] text-white'
+              }`}
+              title={
+                allBlocked
+                  ? 'Barcha serverlarni qayta ochish'
+                  : 'Barcha serverlarni bir zarbada yopish va bloklash'
+              }
+            >
+              <Lock className="h-3 w-3 shrink-0" />
+              <span className="hidden sm:inline">
+                {allBlocked ? 'Serverlarni ochish' : 'Barcha serverlarni bloklash'}
+              </span>
+              <span className="sm:hidden">
+                {allBlocked ? 'Ochish' : 'Bloklash'}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={onRefresh}
               className="comic-btn bg-[#f8f6f0] p-1.5 text-[#141923] cursor-pointer"
               title="Yangilash"
@@ -125,6 +153,16 @@ export function ArenaLobbyModal({
             </button>
           </div>
         </div>
+
+        {/* Global blocked warning banner */}
+        {allBlocked && (
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-2 border-[#991b1b] bg-[#fee2e2] px-3 py-2 text-xs font-extrabold text-[#991b1b]">
+            <span className="flex items-center gap-1.5">
+              <Lock className="h-4 w-4 shrink-0" />
+              Barcha serverlar bloklangan va yopib qo‘yilgan!
+            </span>
+          </div>
+        )}
 
         {/* Status banner */}
         {statusMessage && (
@@ -205,7 +243,8 @@ export function ArenaLobbyModal({
               ) : (
                 rooms.map((room) => {
                   const hostFighter = FIGHTER_MAP[room.hostFighterId] ?? FIGHTERS[0];
-                  const isLocked = room.status === 'locked' || room.status === 'finished';
+                  const isFull = room.playerCount >= room.maxPlayers;
+                  const isLocked = allBlocked || isFull || room.status === 'finished';
                   const isPending = room.status === 'pending';
                   const isMine = currentRoom?.id === room.id;
                   return (
@@ -225,7 +264,7 @@ export function ArenaLobbyModal({
                           {isLocked ? (
                             <span className="inline-flex items-center gap-0.5 border border-[#141923] bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#991b1b]">
                               <Lock className="h-2.5 w-2.5" />
-                              Bloklangan
+                              {isFull ? 'To‘lgan' : 'Bloklangan'}
                             </span>
                           ) : isPending ? (
                             <span className="border border-[#141923] bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">
@@ -239,7 +278,9 @@ export function ArenaLobbyModal({
                         </div>
                         <div className="mt-1 text-[11px] font-semibold text-[#475569]">
                           Egasi: <strong className="text-[#141923]">{room.hostName}</strong> ({hostFighter.nameUz}) ·{' '}
-                          <span className="font-mono-num">{room.playerCount}/2</span>
+                          <span className="font-mono-num font-bold text-[#141923]">
+                            {room.playerCount}/{room.maxPlayers} kishi
+                          </span>
                         </div>
                       </div>
 
@@ -356,6 +397,29 @@ export function ArenaLobbyModal({
                     maxLength={20}
                     className="w-full border-2 border-[#141923] bg-[#fdfbf6] px-3 py-2 text-sm font-bold text-[#141923] outline-none"
                   />
+                </div>
+              </div>
+
+              {/* Configurable Max Players Limit */}
+              <div className="mt-3">
+                <label className="mb-1 block text-[11px] font-extrabold text-[#141923]">
+                  Nechta odam kira olsin? (maksimal o‘yinchilar)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[2, 3, 4, 6, 8, 10].map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setMaxPlayers(num)}
+                      className={`comic-btn px-3 py-1 text-xs font-extrabold cursor-pointer ${
+                        maxPlayers === num
+                          ? 'bg-[#0284c7] text-white'
+                          : 'bg-[#fdfbf6] text-[#141923] hover:bg-[#efeadd]'
+                      }`}
+                    >
+                      {num} kishi
+                    </button>
+                  ))}
                 </div>
               </div>
 

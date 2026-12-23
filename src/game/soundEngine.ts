@@ -53,6 +53,7 @@ const ANIME_JP_SCRIPT: Record<SpellId, AnimeVoiceProfile> = {
   marvel_antman: { jp: 'Going big!', pitch: 1.04, rate: 1.1, archetype: 'hero', lang: 'en' },
   marvel_wolverine: { jp: 'Berserker barrage!', pitch: 0.62, rate: 1.12, archetype: 'beast', lang: 'en' },
   marvel_groot: { jp: 'I am Groot!', pitch: 0.6, rate: 0.88, archetype: 'deep', lang: 'en' },
+  marvel_supreme: { jp: 'I am the Sorcerer Supreme!', pitch: 0.7, rate: 0.94, archetype: 'deep', lang: 'en' },
 };
 
 export class AnimeSoundEngine {
@@ -720,6 +721,14 @@ export class AnimeSoundEngine {
       accent.frequency.exponentialRampToValueAtTime(46, now + 0.95);
       accentGain.gain.setValueAtTime(0.24, now);
       accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+    } else if (spell.id === 'marvel_supreme') {
+      // Royal cosmic chime + soaring golden chord drop!
+      accent.type = 'triangle';
+      accent.frequency.setValueAtTime(1046.5, now);
+      accent.frequency.exponentialRampToValueAtTime(1567.98, now + 0.16);
+      accent.frequency.exponentialRampToValueAtTime(130.81, now + 1.25);
+      accentGain.gain.setValueAtTime(0.28, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.32);
     } else {
       accent.type = 'triangle';
       accent.frequency.setValueAtTime(280, now);

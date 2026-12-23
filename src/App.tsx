@@ -101,6 +101,7 @@ export default function App() {
   const [currentRoom, setCurrentRoom] = useState<MatchRoomState | null>(null);
   const [incomingRequest, setIncomingRequest] = useState<JoinRequest | null>(null);
   const [arenaStatusMsg, setArenaStatusMsg] = useState<string | null>(null);
+  const [allBlocked, setAllBlocked] = useState(false);
   const [mobileTeleportOpen, setMobileTeleportOpen] = useState(false);
 
   useEffect(() => {
@@ -131,11 +132,23 @@ export default function App() {
         setRooms(msg.rooms);
         return;
       }
+      if (msg.type === 'global_block_state') {
+        setAllBlocked(msg.blocked);
+        if (msg.blocked) {
+          setIncomingRequest(null);
+          setArenaStatusMsg('Barcha serverlar bloklandi va yopildi!');
+        } else {
+          setArenaStatusMsg('Serverlar qayta ochildi!');
+        }
+        return;
+      }
       if (msg.type === 'room_created') {
         activeRoomIdRef.current = msg.room.id;
         setCurrentRoom(msg.room);
         setIncomingRequest(null);
-        setArenaStatusMsg(`«${msg.room.serverName}» yaratildi! Raqib kutilmoqda...`);
+        setArenaStatusMsg(
+          `«${msg.room.serverName}» yaratildi (${msg.room.maxPlayers} kishilik)! O‘ynashda davom eting — so‘rov kelsa ekranda chiqadi!`,
+        );
         return;
       }
       if (msg.type === 'join_request') {
@@ -568,11 +581,17 @@ export default function App() {
           />
         )}
 
-      {/* Host Join Approval Notification ("mana shu odam kirmoqchi" -> HA / YO'Q!) */}
+      {/* Host Join Approval Notification — ALWAYS visible live during active gameplay! */}
       {incomingRequest && currentRoom && (
         <JoinRequestToast
           request={incomingRequest}
           serverName={currentRoom.serverName}
+          currentCount={
+            1 +
+            (currentRoom.guest ? 1 : 0) +
+            (currentRoom.extraPlayers ? currentRoom.extraPlayers.length : 0)
+          }
+          maxPlayers={currentRoom.maxPlayers}
           onAccept={() => {
             arenaClientRef.current?.send({
               type: 'respond_join',
@@ -602,15 +621,23 @@ export default function App() {
         currentRoom={currentRoom}
         myClientId={myClientId}
         statusMessage={arenaStatusMsg}
+        allBlocked={allBlocked}
         onClose={() => setArenaOpen(false)}
         onRefresh={() => arenaClientRef.current?.reconnectNow()}
-        onCreateRoom={(serverName, hostName, fighterId, appearance) => {
+        onToggleBlockAll={() => {
+          arenaClientRef.current?.send({
+            type: 'block_all_servers',
+            blocked: !allBlocked,
+          });
+        }}
+        onCreateRoom={(serverName, hostName, fighterId, appearance, maxPlayers) => {
           setArenaStatusMsg(null);
           arenaClientRef.current?.send({
             type: 'create_room',
             serverName,
             hostName,
             fighterId,
+            maxPlayers,
             appearance,
           });
         }}

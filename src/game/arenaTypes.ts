@@ -32,6 +32,7 @@ export interface MatchRoomSummary {
   guestName: string | null;
   guestFighterId: string | null;
   playerCount: number;
+  maxPlayers: number;
   createdAt: number;
 }
 
@@ -41,6 +42,8 @@ export interface MatchRoomState {
   status: MatchRoomStatus;
   host: PlayerSlot;
   guest: PlayerSlot | null;
+  extraPlayers?: Array<{ id: string; name: string; fighterId: string }>;
+  maxPlayers: number;
   pendingRequest: JoinRequest | null;
   winnerId: string | null;
   winnerName: string | null;
@@ -67,6 +70,7 @@ export interface ArenaAttackEvent {
 export type ServerToClientMsg =
   | { type: 'welcome'; clientId: string; rooms: MatchRoomSummary[] }
   | { type: 'rooms_update'; rooms: MatchRoomSummary[] }
+  | { type: 'global_block_state'; blocked: boolean }
   | { type: 'room_created'; room: MatchRoomState }
   | { type: 'room_state'; room: MatchRoomState }
   | { type: 'join_request'; room: MatchRoomState; request: JoinRequest }
@@ -84,6 +88,7 @@ export type ClientToServerMsg =
       serverName: string;
       hostName: string;
       fighterId: string;
+      maxPlayers?: number;
       appearance?: CharacterAppearance;
     }
   | {
@@ -95,6 +100,7 @@ export type ClientToServerMsg =
     }
   | { type: 'cancel_join'; roomId: string }
   | { type: 'respond_join'; roomId: string; guestId: string; accept: boolean }
+  | { type: 'block_all_servers'; blocked: boolean }
   | {
       type: 'player_move';
       roomId: string;

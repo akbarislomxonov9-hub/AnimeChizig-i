@@ -1042,7 +1042,7 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
   const villagerFaceGeo = trackGeo(
     new THREE.SphereGeometry(0.432, 16, 12, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.16, Math.PI * 0.68),
   );
-  villagerFaceGeo.rotateY(-Math.PI * 0.5);
+  villagerFaceGeo.rotateY(Math.PI * 0.5);
   const villagerEarGeo = trackGeo(new THREE.SphereGeometry(0.085, 6, 6));
   const villagerNoseGeo = trackGeo(new THREE.ConeGeometry(0.048, 0.14, 5));
   const villagerHairCapGeo = trackGeo(

@@ -887,6 +887,26 @@ export const SPELLS: SpellDefinition[] = [
     smokeCount: 52,
     impactStyle: 'wind_ink',
   },
+  {
+    id: 'marvel_supreme',
+    key: 'M13',
+    nameUz: 'Sehr Qiroli',
+    descriptionUz: 'Marvel sehrining haqiqiy qiroli! Yashil Agamotto ko‘zi, oltin toj, 3 ta ulkan mandala halqasi, osmon ustuni va 12 ta uchar sehrli qilich yog‘diradi!',
+    animeTitle: 'Marvel · Sorcerer Supreme King',
+    voiceLine: 'I am the Sorcerer Supreme!',
+    kanji: 'SUPREME!!',
+    gestureNameUz: 'Qirol mandalasi (Marvel)',
+    gestureShort: '👑 Qirol',
+    pose: 'domain',
+    primaryColor: '#eab308',
+    secondaryColor: '#10b981',
+    smokeCoreColor: '#12261e',
+    smokeOuterColor: '#fde047',
+    chargeDuration: 0.72,
+    blastRadius: 96,
+    smokeCount: 60,
+    impactStyle: 'solar_bw',
+  },
 ];
 
 export const SPELL_MAP: Record<SpellId, SpellDefinition> = SPELLS.reduce(

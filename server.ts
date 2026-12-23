@@ -20,6 +20,13 @@ const clients = new Map<string, WebSocket>();
 const rooms = new Map<string, MatchRoomState>();
 const clientRoom = new Map<string, string>();
 const attackCooldown = new Map<string, number>();
+let globalBlocked = false;
+
+function clampMaxPlayers(val: unknown): number {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return 2;
+  return Math.max(2, Math.min(10, n));
+}
 
 function cleanText(val: unknown, fallback: string, maxLen = 28): string {
   if (typeof val !== 'string') return fallback;
@@ -34,21 +41,26 @@ function getFighter(id: string) {
 function summarizeRooms(): MatchRoomSummary[] {
   return Array.from(rooms.values())
     .sort((a, b) => b.createdAt - a.createdAt)
-    .map((r) => ({
-      id: r.id,
-      serverName: r.serverName,
-      status: r.status,
-      hostName: r.host.name,
-      hostFighterId: r.host.fighterId,
-      guestName: r.guest ? r.guest.name : r.pendingRequest ? r.pendingRequest.guestName : null,
-      guestFighterId: r.guest
-        ? r.guest.fighterId
-        : r.pendingRequest
-          ? r.pendingRequest.guestFighterId
-          : null,
-      playerCount: r.guest ? 2 : 1,
-      createdAt: r.createdAt,
-    }));
+    .map((r) => {
+      const extraCount = r.extraPlayers ? r.extraPlayers.length : 0;
+      const maxPlayers = clampMaxPlayers(r.maxPlayers);
+      return {
+        id: r.id,
+        serverName: r.serverName,
+        status: globalBlocked ? 'locked' : r.status,
+        hostName: r.host.name,
+        hostFighterId: r.host.fighterId,
+        guestName: r.guest ? r.guest.name : r.pendingRequest ? r.pendingRequest.guestName : null,
+        guestFighterId: r.guest
+          ? r.guest.fighterId
+          : r.pendingRequest
+            ? r.pendingRequest.guestFighterId
+            : null,
+        playerCount: 1 + (r.guest ? 1 : 0) + extraCount,
+        maxPlayers,
+        createdAt: r.createdAt,
+      };
+    });
 }
 
 function send(ws: WebSocket | undefined, msg: ServerToClientMsg) {
@@ -71,9 +83,19 @@ function broadcastRooms() {
   });
 }
 
+function broadcastAll(msg: ServerToClientMsg) {
+  const encoded = JSON.stringify(msg);
+  clients.forEach((ws) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(encoded);
+  });
+}
+
 function sendToRoom(room: MatchRoomState, msg: ServerToClientMsg) {
   sendToClient(room.host.id, msg);
   if (room.guest) sendToClient(room.guest.id, msg);
+  if (room.extraPlayers) {
+    room.extraPlayers.forEach((p) => sendToClient(p.id, msg));
+  }
 }
 
 function removeClientFromRoom(clientId: string, notifyReason = "Raqib serverni tark etdi") {
@@ -119,8 +141,15 @@ function removeClientFromRoom(clientId: string, notifyReason = "Raqib serverni t
 
   if (room.pendingRequest?.guestId === clientId) {
     room.pendingRequest = null;
-    room.status = 'open';
+    if (!room.guest) room.status = 'open';
     sendToClient(room.host.id, { type: 'room_state', room });
+    broadcastRooms();
+    return;
+  }
+
+  if (room.extraPlayers?.some((p) => p.id === clientId)) {
+    room.extraPlayers = room.extraPlayers.filter((p) => p.id !== clientId);
+    sendToRoom(room, { type: 'room_state', room });
     broadcastRooms();
   }
 }
@@ -149,6 +178,9 @@ async function startServer() {
       clientId,
       rooms: summarizeRooms(),
     });
+    if (globalBlocked) {
+      send(ws, { type: 'global_block_state', blocked: true });
+    }
 
     ws.on('message', (raw) => {
       let msg: ClientToServerMsg;
@@ -160,10 +192,43 @@ async function startServer() {
 
       if (msg.type === 'list_rooms') {
         send(ws, { type: 'rooms_update', rooms: summarizeRooms() });
+        send(ws, { type: 'global_block_state', blocked: globalBlocked });
+        return;
+      }
+
+      if (msg.type === 'block_all_servers') {
+        globalBlocked = Boolean(msg.blocked);
+        rooms.forEach((r) => {
+          if (globalBlocked) {
+            if (r.pendingRequest) {
+              sendToClient(r.pendingRequest.guestId, {
+                type: 'join_rejected',
+                roomId: r.id,
+                reason: 'Barcha serverlar bloklandi!',
+              });
+              clientRoom.delete(r.pendingRequest.guestId);
+              r.pendingRequest = null;
+            }
+            if (r.status === 'open' || r.status === 'pending') {
+              r.status = 'locked';
+            }
+          } else if (r.status === 'locked' && !r.guest) {
+            r.status = 'open';
+          }
+        });
+        broadcastAll({ type: 'global_block_state', blocked: globalBlocked });
+        broadcastRooms();
         return;
       }
 
       if (msg.type === 'create_room') {
+        if (globalBlocked) {
+          send(ws, {
+            type: 'error',
+            message: 'Barcha serverlar bloklangan! Avval blokdan chiqaring.',
+          });
+          return;
+        }
         removeClientFromRoom(clientId, 'Host yangi server yaratdi');
         const fighter = getFighter(msg.fighterId);
         const roomId = `srv_${crypto.randomBytes(4).toString('hex')}`;
@@ -171,6 +236,7 @@ async function startServer() {
           id: roomId,
           serverName: cleanText(msg.serverName, `${cleanText(msg.hostName, 'Jangchi')} arenasi`, 32),
           status: 'open',
+          maxPlayers: clampMaxPlayers(msg.maxPlayers ?? 2),
           host: {
             id: clientId,
             name: cleanText(msg.hostName, 'O‘yinchi 1', 20),
@@ -183,6 +249,7 @@ async function startServer() {
             yaw: 0,
           },
           guest: null,
+          extraPlayers: [],
           pendingRequest: null,
           winnerId: null,
           winnerName: null,
@@ -196,6 +263,14 @@ async function startServer() {
       }
 
       if (msg.type === 'request_join') {
+        if (globalBlocked) {
+          send(ws, {
+            type: 'join_rejected',
+            roomId: msg.roomId,
+            reason: 'Barcha serverlar bloklangan!',
+          });
+          return;
+        }
         const room = rooms.get(msg.roomId);
         if (!room) {
           send(ws, { type: 'error', message: 'Bu server topilmadi yoki yopilgan.' });
@@ -205,11 +280,13 @@ async function startServer() {
           send(ws, { type: 'error', message: 'O‘z serveringizga kira olmaysiz.' });
           return;
         }
-        if (room.status === 'locked' || room.status === 'finished' || room.guest) {
+        const curCount = 1 + (room.guest ? 1 : 0) + (room.extraPlayers ? room.extraPlayers.length : 0);
+        const maxPlayers = clampMaxPlayers(room.maxPlayers);
+        if (room.status === 'finished' || curCount >= maxPlayers) {
           send(ws, {
             type: 'join_rejected',
             roomId: room.id,
-            reason: 'Server bloklangan — 1 ga 1 jang ketmoqda!',
+            reason: `Server to‘lgan (${curCount}/${maxPlayers} kishi)!`,
           });
           return;
         }
@@ -232,7 +309,7 @@ async function startServer() {
           requestedAt: Date.now(),
         };
         room.pendingRequest = req;
-        room.status = 'pending';
+        if (!room.guest) room.status = 'pending';
         clientRoom.set(clientId, room.id);
 
         send(ws, { type: 'room_state', room });
@@ -245,7 +322,7 @@ async function startServer() {
         const room = rooms.get(msg.roomId);
         if (!room || room.pendingRequest?.guestId !== clientId) return;
         room.pendingRequest = null;
-        room.status = 'open';
+        if (!room.guest) room.status = globalBlocked ? 'locked' : 'open';
         clientRoom.delete(clientId);
         sendToClient(room.host.id, { type: 'room_state', room });
         broadcastRooms();
@@ -261,7 +338,7 @@ async function startServer() {
         room.pendingRequest = null;
 
         if (!msg.accept) {
-          room.status = 'open';
+          if (!room.guest) room.status = globalBlocked ? 'locked' : 'open';
           clientRoom.delete(req.guestId);
           sendToClient(req.guestId, {
             type: 'join_rejected',
@@ -269,6 +346,33 @@ async function startServer() {
             reason: 'Server egasi so‘rovni rad etdi (Yo‘q).',
           });
           sendToClient(room.host.id, { type: 'room_state', room });
+          broadcastRooms();
+          return;
+        }
+
+        // If primary guest slot is already occupied, admit into extraPlayers up to maxPlayers
+        if (room.guest) {
+          if (!room.extraPlayers) room.extraPlayers = [];
+          const curCount = 1 + 1 + room.extraPlayers.length;
+          const maxPlayers = clampMaxPlayers(room.maxPlayers);
+          if (curCount >= maxPlayers) {
+            clientRoom.delete(req.guestId);
+            sendToClient(req.guestId, {
+              type: 'join_rejected',
+              roomId: room.id,
+              reason: `Server to‘lgan (${curCount}/${maxPlayers} kishi)!`,
+            });
+            sendToClient(room.host.id, { type: 'room_state', room });
+            broadcastRooms();
+            return;
+          }
+          room.extraPlayers.push({
+            id: req.guestId,
+            name: req.guestName,
+            fighterId: req.guestFighterId,
+          });
+          sendToClient(req.guestId, { type: 'match_started', room });
+          sendToRoom(room, { type: 'room_state', room });
           broadcastRooms();
           return;
         }

@@ -42,7 +42,8 @@ export type SpellId =
   | 'marvel_thanos'
   | 'marvel_antman'
   | 'marvel_wolverine'
-  | 'marvel_groot';
+  | 'marvel_groot'
+  | 'marvel_supreme';
 
 export type HandPoseId =
   | 'idle'

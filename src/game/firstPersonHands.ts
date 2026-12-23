@@ -354,6 +354,68 @@ export function createFirstPersonHands(): FirstPersonHandsController {
     fxWater.add(wr);
   }
 
+  // 10. Captain America Vibranium Shield Disc
+  const fxShield = new THREE.Group();
+  const shRed = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.18, 0.025, 8, 28)), trackMat(new THREE.MeshBasicMaterial({ color: 0xef4444 })));
+  const shWhite = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.13, 0.022, 8, 24)), trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff })));
+  const shBlue = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.095, 20)), trackMat(new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide })));
+  fxShield.add(shRed, shWhite, shBlue);
+
+  // 11. Doctor Strange Orange Sling-Ring Mandala
+  const fxPortal = new THREE.Group();
+  const pRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.19, 0.02, 8, 28)), trackMat(new THREE.MeshBasicMaterial({ color: 0xf97316 })));
+  const pSq = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.015, 4, 1, true)), trackMat(new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide })));
+  pSq.rotation.x = Math.PI / 2;
+  fxPortal.add(pRing, pSq);
+
+  // 12. Scarlet Witch Crimson Hex Reality Cage
+  const fxHex = new THREE.Group();
+  const hexCage = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.17, 0.17, 0.18, 6, 1, true)), trackMat(new THREE.MeshBasicMaterial({ color: 0xdc2626, wireframe: true })));
+  const hexInner = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.08, 0)), trackMat(new THREE.MeshBasicMaterial({ color: 0xfda4af })));
+  fxHex.add(hexCage, hexInner);
+
+  // 13. Spider-Man Radial White Silk Web Spinner
+  const fxWeb = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spoke = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 4)), trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff })));
+    spoke.rotation.z = a;
+    fxWeb.add(spoke);
+  }
+  fxWeb.add(new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.12, 0.01, 6, 12)), trackMat(new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }))));
+  fxWeb.add(new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.18, 0.01, 6, 12)), trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }))));
+
+  // 14. Wolverine / Black Panther Triple Parallel Claws
+  const fxClaws = new THREE.Group();
+  for (let c = -1; c <= 1; c++) {
+    const claw = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.018, 0.34, 4)), primaryFxMat);
+    claw.position.set(c * 0.075, 0, -0.06);
+    claw.rotation.x = -Math.PI * 0.42;
+    fxClaws.add(claw);
+  }
+
+  // 15. Thanos 6 Colored Infinity Stones Orbit
+  const fxGauntlet = new THREE.Group();
+  const gemColors = [0xa855f7, 0x2563eb, 0xef4444, 0xf97316, 0x22c55e, 0xfacc15];
+  gemColors.forEach((col, i) => {
+    const a = (i / 6) * Math.PI * 2;
+    const gMesh = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.042, 0)), trackMat(new THREE.MeshBasicMaterial({ color: col })));
+    gMesh.position.set(Math.cos(a) * 0.16, Math.sin(a) * 0.16, 0);
+    fxGauntlet.add(gMesh);
+  });
+
+  // 16. Sorcerer Supreme King: Emerald Eye of Agamotto + Golden Royal Crown
+  const fxCrown = new THREE.Group();
+  const crEye = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.08, 0)), trackMat(new THREE.MeshBasicMaterial({ color: 0x10b981 })));
+  const crHalo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.17, 0.018, 6, 24)), trackMat(new THREE.MeshBasicMaterial({ color: 0xeab308 })));
+  fxCrown.add(crEye, crHalo);
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2;
+    const spk = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.025, 0.12, 4)), trackMat(new THREE.MeshBasicMaterial({ color: 0xfde047 })));
+    spk.position.set(Math.cos(a) * 0.13, 0.17, Math.sin(a) * 0.13);
+    fxCrown.add(spk);
+  }
+
   const allFxGroups = [
     fxStar,
     fxLightning,
@@ -364,6 +426,13 @@ export function createFirstPersonHands(): FirstPersonHandsController {
     fxEarth,
     fxVoid,
     fxWater,
+    fxShield,
+    fxPortal,
+    fxHex,
+    fxWeb,
+    fxClaws,
+    fxGauntlet,
+    fxCrown,
   ];
   allFxGroups.forEach((g) => {
     g.visible = false;
@@ -571,49 +640,57 @@ export function createFirstPersonHands(): FirstPersonHandsController {
       });
 
       const activeFx =
-        spellId === 'lightning_blade' ||
-        spellId === 'bird_thunder' ||
-        spellId === 'marvel_thor'
-          ? fxLightning
-          : spellId === 'rasengan' || spellId === 'elem_wind'
-            ? fxShuriken
-            : spellId === 'crimson_slash' ||
-                spellId === 'susanoo_blade' ||
-                spellId === 'marvel_wolverine' ||
-                spellId === 'marvel_cap' ||
-                spellId === 'marvel_panther'
-              ? fxBlade
-              : spellId === 'flame_arrow' ||
-                  spellId === 'bijuu_bomb' ||
-                  spellId === 'marvel_ironman'
-                ? fxArrow
-                : spellId === 'elem_fire' ||
-                    spellId === 'amaterasu' ||
-                    spellId === 'bird_phoenix' ||
-                    spellId === 'beast_nine_tails'
-                  ? fxFlame
-                  : spellId === 'elem_earth' ||
-                      spellId === 'quake_shatter' ||
-                      spellId === 'titan_colossus' ||
-                      spellId === 'titan_inferno' ||
-                      spellId === 'titan_armor' ||
-                      spellId === 'beast_turtle' ||
-                      spellId === 'marvel_hulk' ||
-                      spellId === 'marvel_antman' ||
-                      spellId === 'marvel_groot'
-                    ? fxEarth
-                    : spellId === 'domain_expansion' ||
-                        spellId === 'black_hole' ||
-                        spellId === 'hollow_purple' ||
-                        spellId === 'marvel_strange' ||
-                        spellId === 'marvel_wanda'
-                      ? fxVoid
-                      : spellId === 'elem_water' ||
-                          spellId === 'ice_dragon' ||
-                          spellId === 'beast_wolf' ||
-                          spellId === 'flight_mode'
-                        ? fxWater
-                        : fxStar;
+        spellId === 'marvel_supreme'
+          ? fxCrown
+          : spellId === 'marvel_cap'
+            ? fxShield
+            : spellId === 'marvel_strange'
+              ? fxPortal
+              : spellId === 'marvel_wanda'
+                ? fxHex
+                : spellId === 'marvel_spiderman'
+                  ? fxWeb
+                  : spellId === 'marvel_wolverine' || spellId === 'marvel_panther'
+                    ? fxClaws
+                    : spellId === 'marvel_thanos'
+                      ? fxGauntlet
+                      : spellId === 'lightning_blade' ||
+                          spellId === 'bird_thunder' ||
+                          spellId === 'marvel_thor'
+                        ? fxLightning
+                        : spellId === 'rasengan' || spellId === 'elem_wind'
+                          ? fxShuriken
+                          : spellId === 'crimson_slash' || spellId === 'susanoo_blade'
+                            ? fxBlade
+                            : spellId === 'flame_arrow' ||
+                                spellId === 'bijuu_bomb' ||
+                                spellId === 'marvel_ironman'
+                              ? fxArrow
+                              : spellId === 'elem_fire' ||
+                                  spellId === 'amaterasu' ||
+                                  spellId === 'bird_phoenix' ||
+                                  spellId === 'beast_nine_tails'
+                                ? fxFlame
+                                : spellId === 'elem_earth' ||
+                                    spellId === 'quake_shatter' ||
+                                    spellId === 'titan_colossus' ||
+                                    spellId === 'titan_inferno' ||
+                                    spellId === 'titan_armor' ||
+                                    spellId === 'beast_turtle' ||
+                                    spellId === 'marvel_hulk' ||
+                                    spellId === 'marvel_antman' ||
+                                    spellId === 'marvel_groot'
+                                  ? fxEarth
+                                  : spellId === 'domain_expansion' ||
+                                      spellId === 'black_hole' ||
+                                      spellId === 'hollow_purple'
+                                    ? fxVoid
+                                    : spellId === 'elem_water' ||
+                                        spellId === 'ice_dragon' ||
+                                        spellId === 'beast_wolf' ||
+                                        spellId === 'flight_mode'
+                                      ? fxWater
+                                      : fxStar;
 
       activeFx.visible = true;
       const fxScale =

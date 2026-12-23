@@ -391,7 +391,7 @@ export function ControlDock({
                 [
                   { id: 'all', label: `Barchasi (${SPELLS.length})` },
                   { id: 'anime', label: 'Anime' },
-                  { id: 'marvel', label: 'Marvel (12)' },
+                  { id: 'marvel', label: 'Marvel (13)' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -472,7 +472,7 @@ export function ControlDock({
             <div className="flex items-center justify-between border-b-2 border-[#141923] pb-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-[#141923]">
-                  Boshqaruv, uchish, anime va 12 Marvel qahramoni ({SPELLS.length} sehr)
+                  Boshqaruv, uchish, anime va 13 Marvel qahramoni ({SPELLS.length} sehr)
                 </h2>
                 <p className="text-xs text-[#4d5563]">
                   Sichqonchaning o‘ng tugmasini bosib sursangiz kamera buriladi (o‘ngga/chapga). Chap tugma bilan o‘q / sehr otiladi — bosib tursangiz 500% gacha o‘sadi! Kesish uchun avval yuqoridagi «Kesish» tugmasini bosing (X). «Uchish» tugmasi (=) bilan osmonda erkin uching!

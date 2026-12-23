@@ -1581,7 +1581,8 @@ export class HandsImpactEngine {
       spellId === 'marvel_thanos' ||
       spellId === 'marvel_antman' ||
       spellId === 'marvel_ironman' ||
-      spellId === 'marvel_wanda';
+      spellId === 'marvel_wanda' ||
+      spellId === 'marvel_supreme';
 
     // 1. Buildings
     this.village.buildings.forEach((b) => {

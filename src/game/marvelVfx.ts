@@ -448,49 +448,109 @@ export function triggerMarvelEvent(
     return;
   }
 
-  // 7. SPIDER-MAN — 16 Tensile White Silk Web Lines Bursting & Pulling Debris Inward!
+  // 7. SPIDER-MAN — Live Pressurized Silk Web Rope Shooting from HAND -> Target + Giant Cobweb Net!
   if (spell.id === 'marvel_spiderman') {
-    const webGrp = new THREE.Group();
-    webGrp.position.set(target.x, target.y + 4, target.z);
+    const startPos = handWorldPos.clone();
+    const fullDist = Math.max(8, startPos.distanceTo(target));
+    const webLineGroup = new THREE.Group();
+    const dir = target.clone().sub(startPos).normalize();
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+
+    const mainRope = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.46, 1, 7),
+      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.98 }),
+    );
+    mainRope.position.y = 0.5;
+    webLineGroup.add(mainRope);
+
+    // Spiraling twin silk micro-strands wrapped around the core shooting web rope!
+    const spiralPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const f = i / 24;
+      const a = f * Math.PI * 10;
+      spiralPts.push(new THREE.Vector3(Math.cos(a) * 0.48, f, Math.sin(a) * 0.48));
+    }
+    const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
+    const spiralTube = new THREE.Mesh(
+      new THREE.TubeGeometry(spiralCurve, 28, 0.14, 5, false),
+      new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.9 }),
+    );
+    webLineGroup.add(spiralTube);
+
+    webLineGroup.position.copy(startPos);
+    webLineGroup.quaternion.copy(quat);
+    webLineGroup.scale.set(1, 0.01, 1);
+    parent.add(webLineGroup);
+
+    // Cobweb impact net built when the silk rope strikes the target
+    const webNet = new THREE.Group();
+    webNet.position.set(target.x, target.y + 3.5, target.z);
     for (let i = 0; i < 16; i++) {
       const ang = (i / 16) * Math.PI * 2;
-      const len = scaledRadius * (0.95 + (i % 2) * 0.35);
+      const len = scaledRadius * (0.9 + (i % 2) * 0.3);
       const strand = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.55, len, 5),
-        new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.95 }),
+        new THREE.CylinderGeometry(0.26, 0.48, len, 5),
+        new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.94 }),
       );
-      strand.position.set(Math.cos(ang) * len * 0.5, 4 + (i % 3) * 4, Math.sin(ang) * len * 0.5);
+      strand.position.set(Math.cos(ang) * len * 0.5, 2 + (i % 3) * 3, Math.sin(ang) * len * 0.5);
       strand.rotation.z = Math.PI / 2;
       strand.rotation.y = -ang;
-      webGrp.add(strand);
+      webNet.add(strand);
     }
-    const netRing = new THREE.Mesh(
-      new THREE.TorusGeometry(18, 0.9, 6, 16),
-      new THREE.MeshBasicMaterial({ color: '#e2e8f0', wireframe: true, transparent: true, opacity: 0.9 }),
-    );
-    netRing.rotation.x = Math.PI / 2;
-    webGrp.add(netRing);
-    parent.add(webGrp);
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(9 + r * 9, 0.52, 6, 16),
+        new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 1.5 + r * 1.4;
+      webNet.add(ring);
+    }
+    webNet.visible = false;
+    parent.add(webNet);
 
     let age = 0;
+    let struck = false;
     const anim = () => {
       age += 0.016;
-      const f = Math.min(1, age / 1.05);
-      const sc = f < 0.35 ? 0.25 + (f / 0.35) * 0.9 : 1.15 - (f - 0.35) * 0.65;
-      webGrp.scale.set(sc, 1, sc);
-      if (f < 1) {
+      const shootFrac = Math.min(1, age / 0.16);
+      const lifeFrac = Math.min(1, age / 1.35);
+
+      // Shoot rope rapidly from hand out to target, then hold taut & fade!
+      const curLen = fullDist * shootFrac;
+      webLineGroup.scale.set(
+        Math.max(0.25, 1 - Math.max(0, lifeFrac - 0.55) * 1.5),
+        Math.max(0.5, curLen),
+        Math.max(0.25, 1 - Math.max(0, lifeFrac - 0.55) * 1.5),
+      );
+
+      if (shootFrac >= 1 && !struck) {
+        struck = true;
+        webNet.visible = true;
+        vfx.spawnShockRing(target, '#e11d48', scaledRadius * 1.3, false, 0.65);
+        vfx.spawnSparks(target, '#ffffff', '#e11d48', 34);
+        vfx.spawnDenseSmokePlume(target, scaledSmoke, '#1e293b', '#cbd5e1', 1.05, false);
+        onImpact(target);
+      }
+      if (struck) {
+        const nf = Math.min(1, (age - 0.16) / 1.19);
+        const sc = nf < 0.2 ? 0.35 + (nf / 0.2) * 0.85 : 1.2 - (nf - 0.2) * 0.55;
+        webNet.scale.set(sc, 1, sc);
+        webNet.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            (o.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.94 * (1 - nf));
+          }
+        });
+      }
+      if (lifeFrac < 1) {
         requestAnimationFrame(anim);
       } else {
-        parent.remove(webGrp);
-        disposeObj(webGrp);
+        parent.remove(webLineGroup, webNet);
+        disposeObj(webLineGroup);
+        disposeObj(webNet);
       }
     };
     requestAnimationFrame(anim);
-
-    vfx.spawnShockRing(target, '#e11d48', scaledRadius * 1.25, false, 0.65);
-    vfx.spawnSparks(target, '#ffffff', '#e11d48', 32);
-    vfx.spawnDenseSmokePlume(target, scaledSmoke, '#1e293b', '#cbd5e1', 1.05, false);
-    onImpact(target);
     return;
   }
 
@@ -658,6 +718,145 @@ export function triggerMarvelEvent(
       }, b * 110);
     }
     vfx.spawnDenseSmokePlume(target, scaledSmoke, '#1e293b', '#94a3b8', 1.15, false);
+    onImpact(target);
+    return;
+  }
+
+  // 13. MARVEL SORCERER SUPREME — True King of All Magic!
+  // Eye of Agamotto + Golden Sovereign Crown + 3 Counter-Rotating Mandalas + Sky Pillar + 12 Arcane Swords!
+  if (spell.id === 'marvel_supreme') {
+    const throne = new THREE.Group();
+    throne.position.set(target.x, target.y, target.z);
+
+    // Soaring Golden-Emerald Sovereign Sky Pillar
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.5 * pScale, 13 * pScale, 165, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: '#10b981',
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    pillar.position.y = 82;
+    const corePillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2 * pScale, 4.8 * pScale, 175, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#fef08a', transparent: true, opacity: 0.94 }),
+    );
+    corePillar.position.y = 86;
+    throne.add(pillar, corePillar);
+
+    // 3 Giant Counter-Rotating Arcane Mandala Rings stacked vertically
+    const mandalas: THREE.Group[] = [];
+    for (let m = 0; m < 3; m++) {
+      const mGrp = new THREE.Group();
+      mGrp.position.y = 14 + m * 24;
+      const r = 24 + m * 11;
+      const outer = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 1.35, 8, 36),
+        new THREE.MeshBasicMaterial({ color: m % 2 === 0 ? '#eab308' : '#10b981', transparent: true, opacity: 0.96 }),
+      );
+      outer.rotation.x = Math.PI / 2;
+      const squareFrame = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.85, r * 0.85, 1.2, 4, 1, true),
+        new THREE.MeshBasicMaterial({ color: '#fde047', side: THREE.DoubleSide, transparent: true, opacity: 0.88 }),
+      );
+      const hexFrame = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.72, r * 0.72, 1.1, 6, 1, true),
+        new THREE.MeshBasicMaterial({ color: '#34d399', side: THREE.DoubleSide, transparent: true, opacity: 0.86 }),
+      );
+      mGrp.add(outer, squareFrame, hexFrame);
+      throne.add(mGrp);
+      mandalas.push(mGrp);
+    }
+
+    // Eye of Agamotto emerald prism inside Golden Royal Crown
+    const eyeGrp = new THREE.Group();
+    eyeGrp.position.y = 48;
+    const eyeGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(7.2, 0),
+      new THREE.MeshBasicMaterial({ color: '#10b981' }),
+    );
+    const eyeHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(11.5, 1.6, 8, 24),
+      new THREE.MeshBasicMaterial({ color: '#facc15' }),
+    );
+    eyeGrp.add(eyeGem, eyeHalo);
+    // 6-spike Royal Sovereign Crown floating above the Eye
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(
+        new THREE.ConeGeometry(2.2, 10, 4),
+        new THREE.MeshBasicMaterial({ color: '#fde047' }),
+      );
+      spike.position.set(Math.cos(a) * 11, 14, Math.sin(a) * 11);
+      eyeGrp.add(spike);
+    }
+    throne.add(eyeGrp);
+
+    // 12 Gleaming Arcane Flying Swords raining down around the kingdom!
+    const swords: Array<{ mesh: THREE.Group; startY: number; destY: number; delay: number }> = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const rad = 22 + (i % 3) * 16;
+      const sw = new THREE.Group();
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 18, 0.45),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? '#fde047' : '#34d399' }),
+      );
+      const guard = new THREE.Mesh(
+        new THREE.BoxGeometry(4.6, 0.9, 1.1),
+        new THREE.MeshBasicMaterial({ color: '#eab308' }),
+      );
+      guard.position.y = 7.5;
+      sw.add(blade, guard);
+      const startY = 128 + (i % 3) * 20;
+      sw.position.set(Math.cos(a) * rad, startY, Math.sin(a) * rad);
+      throne.add(sw);
+      swords.push({ mesh: sw, startY, destY: 6, delay: i * 0.045 });
+    }
+
+    parent.add(throne);
+
+    let sAge = 0;
+    const anim = () => {
+      sAge += 0.016;
+      const f = Math.min(1, sAge / 1.9);
+      mandalas.forEach((m, idx) => {
+        m.rotation.y += (idx % 2 === 0 ? 0.09 : -0.11);
+      });
+      eyeGrp.rotation.y += 0.06;
+      eyeGrp.position.y = 48 + Math.sin(sAge * 4) * 3;
+      swords.forEach((s) => {
+        const sf = Math.max(0, Math.min(1, (sAge - s.delay) / 0.36));
+        s.mesh.position.y = THREE.MathUtils.lerp(s.startY, s.destY, sf * sf);
+      });
+      if (f > 0.72) {
+        const fade = Math.max(0, 1 - (f - 0.72) / 0.28);
+        throne.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            const mat = o.material as THREE.MeshBasicMaterial;
+            mat.transparent = true;
+            mat.opacity = fade * 0.92;
+          }
+        });
+      }
+      if (f < 1) {
+        requestAnimationFrame(anim);
+      } else {
+        parent.remove(throne);
+        disposeObj(throne);
+      }
+    };
+    requestAnimationFrame(anim);
+
+    vfx.spawnShockRing(target, '#eab308', scaledRadius * 1.65, true, 0.95);
+    vfx.spawnShockRing(target, '#10b981', scaledRadius * 2.05, false, 0.88);
+    vfx.spawnSparks(target, '#fde047', '#10b981', 64);
+    vfx.spawnDenseSmokePlume(target, scaledSmoke, '#12261e', '#fde047', 1.85, true);
+    vfx.spawnCrater(target, scaledRadius * 0.92, true);
     onImpact(target);
     return;
   }

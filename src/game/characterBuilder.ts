@@ -744,7 +744,7 @@ export function buildCharacterAvatar(
     new THREE.ConeGeometry(0.11 * noseScale, 0.36 * noseScale, 5),
     skinMat,
   );
-  noseMesh.position.set(0, -0.08, 1.04);
+  noseMesh.position.set(0, -0.08, 1.08);
   noseMesh.rotation.x = Math.PI * 0.48;
   headGroup.add(noseMesh);
 
@@ -758,8 +758,8 @@ export function buildCharacterAvatar(
   faceTexture.anisotropy = 4;
 
   const faceGeo = new THREE.SphereGeometry(1.078, 24, 18, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.16, Math.PI * 0.68);
-  // Rotate -PI/2 so phi=0 (+X) points cleanly toward +Z forward (front of the face!)
-  faceGeo.rotateY(-Math.PI * 0.5);
+  // Rotate +PI/2 so Three.js SphereGeometry center phi=0 (-X) points cleanly toward +Z forward (front of the face!)
+  faceGeo.rotateY(Math.PI * 0.5);
   const faceMat = new THREE.MeshStandardMaterial({
     map: faceTexture,
     roughness: 0.72,
