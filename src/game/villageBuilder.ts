@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRealisticVillagerFaceTexture } from './characterBuilder';
 import {
   addInkOutline,
   createPlasterWallTexture,
@@ -1037,10 +1038,42 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
   const matBird = trackMat(new THREE.MeshToonMaterial({ color: 0x2f3b52, gradientMap: toon3 }));
   const kimonoColors = [0x35589a, 0xc44536, 0x457b5b, 0x7b4c8d, 0xd49a38, 0x3c6e71];
 
-  const villagerHeadGeo = trackGeo(new THREE.SphereGeometry(0.42, 10, 8));
+  const villagerHeadGeo = trackGeo(new THREE.SphereGeometry(0.42, 16, 12));
+  const villagerFaceGeo = trackGeo(
+    new THREE.SphereGeometry(0.432, 16, 12, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.16, Math.PI * 0.68),
+  );
+  villagerFaceGeo.rotateY(-Math.PI * 0.5);
+  const villagerEarGeo = trackGeo(new THREE.SphereGeometry(0.085, 6, 6));
+  const villagerNoseGeo = trackGeo(new THREE.ConeGeometry(0.048, 0.14, 5));
+  const villagerHairCapGeo = trackGeo(
+    new THREE.SphereGeometry(0.45, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+  );
+  const villagerBunGeo = trackGeo(new THREE.SphereGeometry(0.16, 8, 6));
   const villagerBodyGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.52, 1.25, 8));
   const villagerHatGeo = trackGeo(new THREE.ConeGeometry(0.72, 0.36, 8));
   const limbGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.65, 0.18));
+
+  // Shared pool of 6 realistic varied human face textures for crisp performance
+  const faceTextures: THREE.CanvasTexture[] = [];
+  const faceMats: THREE.MeshStandardMaterial[] = [];
+  for (let f = 0; f < 6; f++) {
+    const tex = createRealisticVillagerFaceTexture(f);
+    trackTex(tex);
+    faceTextures.push(tex);
+    faceMats.push(
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.72,
+          metalness: 0.02,
+        }),
+      ),
+    );
+  }
+  const hairPalette = [0x1e1b1d, 0x3a2a22, 0x523c2c, 0x2b282b, 0x6d6966];
+  const hairMats = hairPalette.map((col) =>
+    trackMat(new THREE.MeshToonMaterial({ color: col, gradientMap: toon3 })),
+  );
 
   for (let i = 0; i < 24; i++) {
     const g = new THREE.Group();
@@ -1059,12 +1092,42 @@ export function buildAnimeVillage(maxAniso: number): VillageWorld {
 
     const head = new THREE.Mesh(villagerHeadGeo, matSkin);
     head.position.y = 2.02;
-    addInkOutline(head, 1.08);
+    addInkOutline(head, 1.07);
     g.add(head);
+
+    // Realistic front-facing human face texture (+Z)
+    const faceMesh = new THREE.Mesh(villagerFaceGeo, faceMats[i % faceMats.length]);
+    faceMesh.position.y = 2.02;
+    g.add(faceMesh);
+
+    // Sculpted 3D nose + left/right ears
+    const nose = new THREE.Mesh(villagerNoseGeo, matSkin);
+    nose.position.set(0, 1.99, 0.42);
+    nose.rotation.x = Math.PI * 0.48;
+    g.add(nose);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(villagerEarGeo, matSkin);
+      ear.position.set(s * 0.42, 2.01, -0.02);
+      ear.scale.set(0.55, 1.15, 0.75);
+      g.add(ear);
+    }
+
+    // Varied realistic hair cap + optional hair bun / straw hat
+    const hMat = hairMats[i % hairMats.length];
+    const hairCap = new THREE.Mesh(villagerHairCapGeo, hMat);
+    hairCap.position.set(0, 2.06, -0.02);
+    hairCap.rotation.x = -0.22;
+    g.add(hairCap);
+
+    if (i % 3 === 1) {
+      const bun = new THREE.Mesh(villagerBunGeo, hMat);
+      bun.position.set(0, 2.26, -0.38);
+      g.add(bun);
+    }
 
     if (i % 2 === 0) {
       const hat = new THREE.Mesh(villagerHatGeo, matStrawHat);
-      hat.position.y = 2.42;
+      hat.position.y = 2.44;
       addInkOutline(hat, 1.07);
       g.add(hat);
     }

@@ -45,8 +45,8 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
     window.addEventListener('resize', resize);
 
     const onDown = (e: PointerEvent) => {
-      const canSlice = active || e.button === 2 || (e.button === 0 && e.shiftKey);
-      if (!canSlice) return;
+      // Cutting ONLY works after the user explicitly presses the Kesish button!
+      if (!active || e.button !== 0) return;
       downRef.current = true;
       startRef.current = { x: e.clientX, y: e.clientY };
       endRef.current = { x: e.clientX, y: e.clientY };
@@ -56,7 +56,7 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
       endRef.current = { x: e.clientX, y: e.clientY };
     };
     const onUp = (e: PointerEvent) => {
-      if (!downRef.current) return;
+      if (!downRef.current || e.button !== 0) return;
       downRef.current = false;
 
       const x1 = startRef.current.x;
@@ -66,20 +66,21 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy);
-      if (len < 8) return;
+      if (len < 6) return;
 
-      // Normal vector perpendicular to cut line so sparks burst cleanly off both sides
+      // Normal vector perpendicular to cut line; spark count scales with exact cut length!
       const nx = -dy / len;
       const ny = dx / len;
-      const sparkCount = Math.min(28, Math.max(10, Math.floor(len / 28)));
+      const sparkCount = Math.min(26, Math.max(3, Math.floor(len / 20)));
+      const speedScale = Math.min(1.25, 0.38 + len / 320);
       const sparks = Array.from({ length: sparkCount }, (_, i) => {
         const side = i % 2 === 0 ? 1 : -1;
-        const speed = 90 + Math.random() * 210;
+        const speed = (65 + Math.random() * 145) * speedScale;
         return {
           t: Math.random(),
-          vx: nx * side * speed + (Math.random() - 0.5) * 80,
-          vy: ny * side * speed + (Math.random() - 0.5) * 80,
-          size: 2.5 + Math.random() * 4.5,
+          vx: nx * side * speed + (Math.random() - 0.5) * 45 * speedScale,
+          vy: ny * side * speed + (Math.random() - 0.5) * 45 * speedScale,
+          size: Math.min(6, Math.max(1.8, (1.8 + Math.random() * 2.8) * speedScale)),
         };
       });
 
@@ -128,12 +129,13 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
         const len = Math.hypot(x2 - x1, y2 - y1);
 
         if (len > 4) {
-          const pulse = 1 + Math.sin(now * 0.025) * 0.16;
+          const pulse = 1 + Math.sin(now * 0.025) * 0.14;
+          const sizeScale = Math.min(1.1, Math.max(0.32, len / 180));
 
           ctx.lineCap = 'round';
-          // Outer crimson anime glow
-          ctx.strokeStyle = 'rgba(255, 36, 66, 0.35)';
-          ctx.lineWidth = 22 * pulse;
+          // Outer crimson anime glow (scaled strictly with cut length!)
+          ctx.strokeStyle = 'rgba(255, 36, 66, 0.32)';
+          ctx.lineWidth = Math.max(4, 18 * sizeScale) * pulse;
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
@@ -141,7 +143,7 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
 
           // Sharp mid blade aura
           ctx.strokeStyle = 'rgba(255, 36, 66, 0.92)';
-          ctx.lineWidth = 8.5;
+          ctx.lineWidth = Math.max(2, 7.2 * sizeScale);
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
@@ -149,17 +151,17 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
 
           // Razor-sharp white-hot core line
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.8;
+          ctx.lineWidth = Math.max(1.2, 2.6 * sizeScale);
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
           ctx.stroke();
 
           // Endpoint katana diamond glints
-          drawDiamond(x1, y1, 6.5, '#ff2442');
-          drawDiamond(x1, y1, 3.2, '#ffffff');
-          drawDiamond(x2, y2, 7.5 * pulse, '#ff2442');
-          drawDiamond(x2, y2, 3.8 * pulse, '#ffffff');
+          drawDiamond(x1, y1, Math.max(3, 5.8 * sizeScale), '#ff2442');
+          drawDiamond(x1, y1, Math.max(1.5, 2.8 * sizeScale), '#ffffff');
+          drawDiamond(x2, y2, Math.max(3.2, 6.8 * sizeScale) * pulse, '#ff2442');
+          drawDiamond(x2, y2, Math.max(1.6, 3.3 * sizeScale) * pulse, '#ffffff');
         }
       }
 
@@ -174,20 +176,22 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
           continue;
         }
 
+        const flLen = Math.hypot(fl.x2 - fl.x1, fl.y2 - fl.y1);
+        const sizeScale = Math.min(1.1, Math.max(0.28, flLen / 190));
         const alpha = 1 - f;
         // Brief explosive widening on release, then ultra-crisp razor taper
-        const burst = f < 0.18 ? 1 + (f / 0.18) * 1.9 : 2.9 * Math.max(0.08, 1 - (f - 0.18) / 0.82);
+        const burst = f < 0.18 ? 1 + (f / 0.18) * 1.4 : 2.4 * Math.max(0.08, 1 - (f - 0.18) / 0.82);
 
         ctx.lineCap = 'round';
         ctx.strokeStyle = `rgba(255, 36, 66, ${alpha * 0.85})`;
-        ctx.lineWidth = Math.max(1, 14 * burst * alpha);
+        ctx.lineWidth = Math.max(0.8, 12 * sizeScale * burst * alpha);
         ctx.beginPath();
         ctx.moveTo(fl.x1, fl.y1);
         ctx.lineTo(fl.x2, fl.y2);
         ctx.stroke();
 
         ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-        ctx.lineWidth = Math.max(1, 6 * burst * alpha);
+        ctx.lineWidth = Math.max(0.6, 5 * sizeScale * burst * alpha);
         ctx.beginPath();
         ctx.moveTo(fl.x1, fl.y1);
         ctx.lineTo(fl.x2, fl.y2);
@@ -196,7 +200,7 @@ export function SlashTrailCanvas({ active }: SlashTrailCanvasProps) {
         // Crisp dark anime center split slit right after flash peak!
         if (f > 0.1 && f < 0.65) {
           ctx.strokeStyle = `rgba(12, 10, 18, ${(1 - f) * 0.72})`;
-          ctx.lineWidth = Math.max(1, 2.6 * (1 - Math.abs(f - 0.35) * 2.5));
+          ctx.lineWidth = Math.max(0.6, 2.2 * sizeScale * (1 - Math.abs(f - 0.35) * 2.5));
           ctx.beginPath();
           ctx.moveTo(fl.x1, fl.y1);
           ctx.lineTo(fl.x2, fl.y2);

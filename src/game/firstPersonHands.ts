@@ -240,44 +240,144 @@ export function createFirstPersonHands(): FirstPersonHandsController {
   palmCircle.position.set(0, -0.3, -1.24);
   group.add(palmCircle);
 
-  // Orbiting energy core orb (for Hollow Purple blue+red, Rasengan, Chidori, Flame Arrow)
+  // Diverse spell-specific charging shapes (NO more one-size-fits-all round ball!)
   const orbGroup = new THREE.Group();
   orbGroup.position.set(0.08, -0.28, -1.3);
-  const mainOrbMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xffd54f,
-      transparent: true,
-      opacity: 0,
-    }),
+
+  const primaryFxMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.92 }),
   );
-  const mainOrb = new THREE.Mesh(
-    trackGeo(new THREE.IcosahedronGeometry(0.11, 1)),
-    mainOrbMat,
+  const secondaryFxMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }),
   );
-  orbGroup.add(mainOrb);
+
+  // 1. Star Prism (solar, spirit_bomb, shadow_clone, default)
+  const fxStar = new THREE.Group();
+  const starA = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.11, 0)), primaryFxMat);
+  const starB = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.11, 0)), secondaryFxMat);
+  starB.rotation.set(Math.PI / 4, Math.PI / 4, 0);
+  const starRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.17, 0.012, 6, 20)), secondaryFxMat);
+  const starRing2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.21, 0.008, 6, 20)), primaryFxMat);
+  starRing2.rotation.x = Math.PI / 2;
+  fxStar.add(starA, starB, starRing, starRing2);
+
+  // 2. Spiral Lightning Cage (lightning_blade, bird_thunder)
+  const fxLightning = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const pts = [
+      new THREE.Vector3(Math.cos(a) * 0.22, 0.24, Math.sin(a) * 0.22),
+      new THREE.Vector3(Math.cos(a + 0.9) * 0.14, 0.09, Math.sin(a + 0.9) * 0.14),
+      new THREE.Vector3(Math.cos(a + 1.8) * 0.08, -0.05, Math.sin(a + 1.8) * 0.08),
+      new THREE.Vector3(0, -0.14, 0),
+    ];
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const bolt = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(curve, 10, 0.012, 5, false)),
+      i % 2 === 0 ? primaryFxMat : secondaryFxMat,
+    );
+    fxLightning.add(bolt);
+  }
+  const boltCore = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.06, 0)), secondaryFxMat);
+  boltCore.position.y = -0.12;
+  fxLightning.add(boltCore);
+
+  // 3. Wind Rasenshuriken (rasengan, elem_wind)
+  const fxShuriken = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const blade = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.045, 0.26, 4)), primaryFxMat);
+    const ang = (i / 4) * Math.PI * 2;
+    blade.position.set(Math.cos(ang) * 0.12, 0, Math.sin(ang) * 0.12);
+    blade.rotation.z = Math.PI / 2;
+    blade.rotation.y = -ang;
+    fxShuriken.add(blade);
+  }
+  fxShuriken.add(new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.075, 0)), secondaryFxMat));
+
+  // 4. Katana Crescent Arc (crimson_slash, susanoo_blade)
+  const fxBlade = new THREE.Group();
+  const arcOuter = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.18, 0.022, 6, 18, Math.PI * 1.1)),
+    primaryFxMat,
+  );
+  const arcInner = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.17, 0.009, 6, 18, Math.PI * 1.05)),
+    secondaryFxMat,
+  );
+  fxBlade.add(arcOuter, arcInner);
+
+  // 5. Pointed Lance Arrow (flame_arrow, bijuu_bomb)
+  const fxArrow = new THREE.Group();
+  const arrowShaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.022, 0.36, 6)), primaryFxMat);
+  arrowShaft.rotation.x = Math.PI / 2;
+  const arrowHead = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.062, 0.14, 5)), secondaryFxMat);
+  arrowHead.rotation.x = -Math.PI / 2;
+  arrowHead.position.z = -0.22;
+  fxArrow.add(arrowShaft, arrowHead);
+
+  // 6. Flickering Flame Crown (elem_fire, amaterasu, bird_phoenix, beast_nine_tails)
+  const fxFlame = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const h = i === 0 ? 0.28 : 0.2;
+    const spike = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.048, h, 5)), i % 2 === 0 ? primaryFxMat : secondaryFxMat);
+    spike.position.set(i === 0 ? 0 : Math.cos(a) * 0.075, h * 0.35 - 0.08, i === 0 ? 0 : Math.sin(a) * 0.075);
+    fxFlame.add(spike);
+  }
+
+  // 7. Angular Rock/Crystal Monoliths (elem_earth, quake_shatter, titan_*, beast_turtle)
+  const fxEarth = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const shard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.18, 0.055)), i % 2 === 0 ? primaryFxMat : secondaryFxMat);
+    shard.position.set(Math.cos(a) * 0.11, Math.sin(i * 1.5) * 0.04, Math.sin(a) * 0.11);
+    shard.rotation.set(0.3, a, 0.25);
+    fxEarth.add(shard);
+  }
+
+  // 8. Void Wireframe Cube (domain_expansion, black_hole, hollow_purple)
+  const fxVoid = new THREE.Group();
+  const cubeFrame = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.18, 0.18, 0.18)),
+    trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.9 })),
+  );
+  const voidDisk = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.21, 0.018, 6, 22)), primaryFxMat);
+  voidDisk.rotation.x = Math.PI * 0.4;
+  fxVoid.add(cubeFrame, voidDisk);
+
+  // 9. Twin water/ice ring vortex (elem_water, ice_dragon, beast_wolf)
+  const fxWater = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const wr = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.09 + i * 0.045, 0.016, 6, 20)), i % 2 === 0 ? primaryFxMat : secondaryFxMat);
+    wr.rotation.x = Math.PI / 2 + i * 0.28;
+    wr.position.y = (i - 1) * 0.055;
+    fxWater.add(wr);
+  }
+
+  const allFxGroups = [
+    fxStar,
+    fxLightning,
+    fxShuriken,
+    fxBlade,
+    fxArrow,
+    fxFlame,
+    fxEarth,
+    fxVoid,
+    fxWater,
+  ];
+  allFxGroups.forEach((g) => {
+    g.visible = false;
+    orbGroup.add(g);
+  });
 
   const blueOrbMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x38a3ff,
-      transparent: true,
-      opacity: 0,
-    }),
+    new THREE.MeshBasicMaterial({ color: 0x38a3ff, transparent: true, opacity: 0 }),
   );
   const redOrbMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xff3055,
-      transparent: true,
-      opacity: 0,
-    }),
+    new THREE.MeshBasicMaterial({ color: 0xff3055, transparent: true, opacity: 0 }),
   );
-  const blueOrb = new THREE.Mesh(
-    trackGeo(new THREE.IcosahedronGeometry(0.058, 1)),
-    blueOrbMat,
-  );
-  const redOrb = new THREE.Mesh(
-    trackGeo(new THREE.IcosahedronGeometry(0.058, 1)),
-    redOrbMat,
-  );
+  const blueOrb = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.055, 0)), blueOrbMat);
+  const redOrb = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.055, 0)), redOrbMat);
   orbGroup.add(blueOrb, redOrb);
   group.add(orbGroup);
 
@@ -442,7 +542,7 @@ export function createFirstPersonHands(): FirstPersonHandsController {
       palmCircleMat.opacity = Math.min(0.95, chargeProgress * 1.4);
     }
 
-    // Orbiting GIANT charging sphere ("qoyib yubormagunimcha katta shar bolsin"!)
+    // Distinct spell-shaped charging formation ("hamma sehr har hilcha bolsin"!)
     const showOrb = chargeProgress > 0.04;
     orbGroup.visible = showOrb;
     if (showOrb) {
@@ -461,17 +561,96 @@ export function createFirstPersonHands(): FirstPersonHandsController {
         (curLeftPos.y + curRightPos.y) * 0.5 + 0.14 + Math.min(0.75, (powerBoost - 1) * 0.2),
         -1.38 - Math.min(0.95, (powerBoost - 1) * 0.24),
       );
-      mainOrbMat.color.set(spell.primaryColor);
-      mainOrbMat.opacity = Math.min(0.98, 0.4 + chargeProgress * 0.65);
-      const orbScale =
-        (0.55 + chargeProgress * 1.1) *
-        (1 + (powerBoost - 1) * 1.05) +
-        Math.sin(elapsed * (28 + powerBoost * 4)) * 0.09 * powerBoost;
-      mainOrb.scale.setScalar(orbScale);
-      mainOrb.rotation.y = elapsed * (7 + powerBoost * 3);
-      mainOrb.rotation.x = elapsed * 5;
+      primaryFxMat.color.set(spell.primaryColor);
+      secondaryFxMat.color.set(spell.secondaryColor);
+      primaryFxMat.opacity = Math.min(0.98, 0.42 + chargeProgress * 0.65);
+      secondaryFxMat.opacity = Math.min(1.0, 0.52 + chargeProgress * 0.65);
 
-      // Hollow Purple displays orbiting Azure + Crimson orbs converging!
+      allFxGroups.forEach((g) => {
+        g.visible = false;
+      });
+
+      const activeFx =
+        spellId === 'lightning_blade' ||
+        spellId === 'bird_thunder' ||
+        spellId === 'marvel_thor'
+          ? fxLightning
+          : spellId === 'rasengan' || spellId === 'elem_wind'
+            ? fxShuriken
+            : spellId === 'crimson_slash' ||
+                spellId === 'susanoo_blade' ||
+                spellId === 'marvel_wolverine' ||
+                spellId === 'marvel_cap' ||
+                spellId === 'marvel_panther'
+              ? fxBlade
+              : spellId === 'flame_arrow' ||
+                  spellId === 'bijuu_bomb' ||
+                  spellId === 'marvel_ironman'
+                ? fxArrow
+                : spellId === 'elem_fire' ||
+                    spellId === 'amaterasu' ||
+                    spellId === 'bird_phoenix' ||
+                    spellId === 'beast_nine_tails'
+                  ? fxFlame
+                  : spellId === 'elem_earth' ||
+                      spellId === 'quake_shatter' ||
+                      spellId === 'titan_colossus' ||
+                      spellId === 'titan_inferno' ||
+                      spellId === 'titan_armor' ||
+                      spellId === 'beast_turtle' ||
+                      spellId === 'marvel_hulk' ||
+                      spellId === 'marvel_antman' ||
+                      spellId === 'marvel_groot'
+                    ? fxEarth
+                    : spellId === 'domain_expansion' ||
+                        spellId === 'black_hole' ||
+                        spellId === 'hollow_purple' ||
+                        spellId === 'marvel_strange' ||
+                        spellId === 'marvel_wanda'
+                      ? fxVoid
+                      : spellId === 'elem_water' ||
+                          spellId === 'ice_dragon' ||
+                          spellId === 'beast_wolf' ||
+                          spellId === 'flight_mode'
+                        ? fxWater
+                        : fxStar;
+
+      activeFx.visible = true;
+      const fxScale =
+        (0.65 + chargeProgress * 1.15) *
+        (1 + (powerBoost - 1) * 0.85) +
+        Math.sin(elapsed * (26 + powerBoost * 4)) * 0.08 * powerBoost;
+      activeFx.scale.setScalar(fxScale);
+
+      if (activeFx === fxLightning) {
+        activeFx.rotation.y = elapsed * (11 + powerBoost * 5);
+        activeFx.rotation.x = Math.sin(elapsed * 22) * 0.14;
+      } else if (activeFx === fxShuriken) {
+        activeFx.rotation.y = elapsed * 18;
+        activeFx.rotation.x = 0.35;
+      } else if (activeFx === fxBlade) {
+        activeFx.rotation.z = elapsed * 9.5;
+        activeFx.rotation.x = 0.25;
+      } else if (activeFx === fxArrow) {
+        activeFx.rotation.set(0, 0, elapsed * 6.5);
+      } else if (activeFx === fxFlame) {
+        activeFx.rotation.y = elapsed * 7.5;
+        activeFx.scale.y = fxScale * (1.15 + Math.sin(elapsed * 24) * 0.22);
+      } else if (activeFx === fxEarth) {
+        activeFx.rotation.y = elapsed * 3.8;
+        activeFx.rotation.x = elapsed * 1.8;
+      } else if (activeFx === fxVoid) {
+        activeFx.rotation.y = elapsed * 4.5;
+        activeFx.rotation.x = elapsed * 3.2;
+      } else if (activeFx === fxWater) {
+        activeFx.rotation.y = elapsed * 7.5;
+        activeFx.rotation.z = Math.sin(elapsed * 4) * 0.25;
+      } else {
+        activeFx.rotation.y = elapsed * (6 + powerBoost * 2.5);
+        activeFx.rotation.x = elapsed * 2.8;
+      }
+
+      // Hollow Purple & Bijuu Bomb display counter-orbiting Azure + Crimson polyhedrons!
       const isPurple = spellId === 'hollow_purple' || spellId === 'bijuu_bomb';
       blueOrb.visible = isPurple;
       redOrb.visible = isPurple;
@@ -480,8 +659,10 @@ export function createFirstPersonHands(): FirstPersonHandsController {
         const a = elapsed * (6 + chargeProgress * 12);
         blueOrb.position.set(Math.cos(a) * orbitR, Math.sin(a) * orbitR, 0);
         redOrb.position.set(Math.cos(a + Math.PI) * orbitR, Math.sin(a + Math.PI) * orbitR, 0);
-        blueOrb.scale.setScalar(0.8 + (powerBoost - 1) * 0.45);
-        redOrb.scale.setScalar(0.8 + (powerBoost - 1) * 0.45);
+        blueOrb.rotation.set(elapsed * 8, elapsed * 6, 0);
+        redOrb.rotation.set(-elapsed * 8, elapsed * 6, 0);
+        blueOrb.scale.setScalar(0.85 + (powerBoost - 1) * 0.45);
+        redOrb.scale.setScalar(0.85 + (powerBoost - 1) * 0.45);
         blueOrbMat.opacity = Math.min(1, chargeProgress * 2);
         redOrbMat.opacity = Math.min(1, chargeProgress * 2);
       }

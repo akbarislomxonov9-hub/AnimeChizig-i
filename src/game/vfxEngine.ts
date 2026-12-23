@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { addInkOutline, createCraterTexture, createMagicCircleTexture } from './toonTextures';
 import { groundHeightAt } from './villageBuilder';
 import { SpellDefinition, SpellId } from './types';
+import { isMarvelSpell, triggerMarvelEvent } from './marvelVfx';
 
 interface SmokePuff {
   mesh: THREE.Mesh;
@@ -76,6 +77,7 @@ export class VfxEngine {
   private shockRings: ShockRing[] = [];
   private projectiles: ActiveProjectile[] = [];
   private craters: CraterMark[] = [];
+  private persistentCutMarks: THREE.Group[] = [];
 
   private previewSkyCircle: THREE.Mesh;
   private previewCircleMat: THREE.MeshBasicMaterial;
@@ -399,6 +401,12 @@ export class VfxEngine {
     const scaledRadius = spell.blastRadius * (0.75 + pScale * 0.52);
     const scaledSmoke = Math.min(60, Math.round(spell.smokeCount * (0.85 + pScale * 0.28)));
 
+    // 0. Completely distinct 3D world events for all 12 Marvel heroes!
+    if (isMarvelSpell(spell.id)) {
+      triggerMarvelEvent(this, spell, handWorldPos, target, pScale, onImpact);
+      return;
+    }
+
     // 1. Direct Sky-Beam techniques (Solar Pillar & Domain Expansion)
     if (spell.id === 'solar_pillar' || spell.id === 'domain_expansion') {
       const bGroup = new THREE.Group();
@@ -421,6 +429,37 @@ export class VfxEngine {
       outer.position.y = 65;
       bGroup.add(core, outer);
 
+      // Add 4 dramatic golden sun-blade fins (solar_pillar) OR dark shrine cube walls (domain_expansion)
+      if (spell.id === 'solar_pillar') {
+        for (let i = 0; i < 4; i++) {
+          const fin = new THREE.Mesh(
+            new THREE.BoxGeometry(1.4, 128, 12.5),
+            new THREE.MeshBasicMaterial({
+              color: '#ffe57f',
+              transparent: true,
+              opacity: 0.58,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            }),
+          );
+          fin.position.y = 64;
+          fin.rotation.y = (i / 4) * Math.PI;
+          bGroup.add(fin);
+        }
+      } else {
+        const cage = new THREE.Mesh(
+          new THREE.BoxGeometry(44, 52, 44),
+          new THREE.MeshBasicMaterial({
+            color: '#818cf8',
+            wireframe: true,
+            transparent: true,
+            opacity: 0.85,
+          }),
+        );
+        cage.position.y = 26;
+        bGroup.add(cage);
+      }
+
       const skyMat = new THREE.MeshBasicMaterial({
         map: this.getCircleTex(spell),
         transparent: true,
@@ -430,11 +469,11 @@ export class VfxEngine {
         blending: THREE.AdditiveBlending,
       });
       const skyCircle = new THREE.Mesh(
-        new THREE.PlaneGeometry(spell.id === 'domain_expansion' ? 48 : 34, spell.id === 'domain_expansion' ? 48 : 34),
+        new THREE.PlaneGeometry(spell.id === 'domain_expansion' ? 52 : 36, spell.id === 'domain_expansion' ? 52 : 36),
         skyMat,
       );
       skyCircle.rotation.x = -Math.PI / 2;
-      skyCircle.position.y = 26;
+      skyCircle.position.y = 28;
       bGroup.add(skyCircle);
 
       bGroup.position.set(target.x, target.y, target.z);
@@ -467,12 +506,23 @@ export class VfxEngine {
       return;
     }
 
-    // 2. Instant Slashes / Almighty Push / Lightning Strike
-    if (
-      spell.id === 'crimson_slash' ||
-      spell.id === 'almighty_push' ||
-      spell.id === 'lightning_blade'
-    ) {
+    // 2. Instant Slashes / Hexagonal Almighty Push / Spiraling Sky Lightning Convergence!
+    if (spell.id === 'lightning_blade') {
+      this.spawnSpiralLightningConvergence(
+        target,
+        pScale,
+        spell.primaryColor,
+        spell.secondaryColor,
+        scaledRadius,
+        scaledSmoke,
+        spell.smokeCoreColor,
+        spell.smokeOuterColor,
+        onImpact,
+      );
+      return;
+    }
+
+    if (spell.id === 'crimson_slash' || spell.id === 'almighty_push') {
       if (spell.id === 'crimson_slash') {
         for (let i = 0; i < 3; i++) {
           const arcGeo = new THREE.TorusGeometry(4.5 + i * 2.2, 0.35, 6, 20, Math.PI * 1.15);
@@ -493,38 +543,32 @@ export class VfxEngine {
             isDome: false,
           });
         }
-      } else if (spell.id === 'lightning_blade') {
-        // Jagged vertical lightning bolt
-        const pts: THREE.Vector3[] = [];
-        for (let i = 0; i <= 10; i++) {
-          const f = i / 10;
-          pts.push(
-            new THREE.Vector3(
-              target.x + (i === 0 || i === 10 ? 0 : (Math.random() - 0.5) * 4.5),
-              target.y + f * 48,
-              target.z + (i === 0 || i === 10 ? 0 : (Math.random() - 0.5) * 4.5),
-            ),
-          );
+      } else {
+        // Hexagonal expanding shockwave force-prism walls!
+        for (let h = 0; h < 3; h++) {
+          const hexGeo = new THREE.CylinderGeometry(8 + h * 5, 8 + h * 5, 14 - h * 3, 6, 1, true);
+          const hexMat = new THREE.MeshBasicMaterial({
+            color: h % 2 === 0 ? '#e2ecff' : '#63a8ff',
+            transparent: true,
+            opacity: 0.72,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const hex = new THREE.Mesh(hexGeo, hexMat);
+          hex.position.set(target.x, target.y + 6, target.z);
+          this.group.add(hex);
+          this.shockRings.push({
+            mesh: hex,
+            age: 0,
+            life: 0.58 + h * 0.1,
+            maxScale: 3.1 + h * 0.4,
+            isDome: false,
+          });
         }
-        const curve = new THREE.CatmullRomCurve3(pts);
-        const boltGeo = new THREE.TubeGeometry(curve, 18, 0.55, 6, false);
-        const boltMat = new THREE.MeshBasicMaterial({
-          color: '#d4f6ff',
-          transparent: true,
-          opacity: 0.98,
-        });
-        const bolt = new THREE.Mesh(boltGeo, boltMat);
-        this.group.add(bolt);
-        this.shockRings.push({
-          mesh: bolt,
-          age: 0,
-          life: 0.35,
-          maxScale: 1.05,
-          isDome: false,
-        });
       }
 
-      this.spawnShockRing(target, spell.primaryColor, spell.blastRadius * 1.25, spell.id === 'almighty_push', 0.65);
+      this.spawnShockRing(target, spell.primaryColor, spell.blastRadius * 1.25, false, 0.65);
       this.spawnDenseSmokePlume(
         target,
         spell.smokeCount,
@@ -539,20 +583,32 @@ export class VfxEngine {
       return;
     }
 
-    // 2.5 Meteor Drop (Tengai Shinsei — giant flaming boulder crashing from the heavens!)
+    // 2.5 Meteor Drop (Tengai Shinsei — jagged magma asteroid with blazing fire-cone wake!)
     if (spell.id === 'meteor_drop') {
       const meteorMat = new THREE.MeshToonMaterial({ color: 0x3b2621 });
       const meteorMesh = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(6.2, 1),
+        new THREE.DodecahedronGeometry(6.2, 0),
         meteorMat,
       );
       addInkOutline(meteorMesh, 1.05, 0x160a08);
       const glowRing = new THREE.Mesh(
-        new THREE.TorusGeometry(6.8, 0.55, 8, 20),
+        new THREE.TorusGeometry(7.2, 0.58, 6, 18),
         new THREE.MeshBasicMaterial({ color: 0xff6b1a }),
       );
       glowRing.rotation.x = Math.PI / 2;
-      meteorMesh.add(glowRing);
+      const fireCone = new THREE.Mesh(
+        new THREE.ConeGeometry(7.5, 22, 7, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xff7b00,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      fireCone.position.y = 11;
+      meteorMesh.add(glowRing, fireCone);
 
       const startPos = new THREE.Vector3(target.x + 28, target.y + 84, target.z - 22);
       meteorMesh.position.copy(startPos);
@@ -899,44 +955,60 @@ export class VfxEngine {
     let duration = 0.48;
 
     if (spell.id === 'hollow_purple') {
-      const sz = 2.8 * (0.85 + pScale * 0.65);
+      // Counter-spinning crimson & cyan twin razor rings + sharp octahedron void star (NOT a sphere!)
+      const sz = 2.9 * (0.85 + pScale * 0.65);
       const core = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(sz, 2),
+        new THREE.OctahedronGeometry(sz * 1.15, 0),
         new THREE.MeshBasicMaterial({ color: '#a855f7' }),
       );
       addInkOutline(core, 1.09, 0x1e0836);
-      const redOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(sz * 0.62, 14, 12),
+      const crossStar = new THREE.Mesh(
+        new THREE.OctahedronGeometry(sz * 0.9, 0),
+        new THREE.MeshBasicMaterial({ color: '#f5d0fe' }),
+      );
+      crossStar.rotation.set(Math.PI / 4, Math.PI / 4, 0);
+      const redRing = new THREE.Mesh(
+        new THREE.TorusGeometry(sz * 1.72, 0.34 * pScale, 6, 26),
         new THREE.MeshBasicMaterial({ color: '#ff2e55' }),
       );
-      redOrb.position.set(sz * 1.35, 0, 0);
-      const blueOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(sz * 0.62, 14, 12),
+      redRing.rotation.x = Math.PI * 0.35;
+      const blueRing = new THREE.Mesh(
+        new THREE.TorusGeometry(sz * 1.72, 0.34 * pScale, 6, 26),
         new THREE.MeshBasicMaterial({ color: '#00b4ff' }),
       );
-      blueOrb.position.set(-sz * 1.35, 0, 0);
+      blueRing.rotation.y = Math.PI * 0.45;
       const arc = new THREE.Mesh(
-        new THREE.TorusGeometry(sz * 1.55, 0.28 * pScale, 8, 28),
-        new THREE.MeshBasicMaterial({ color: '#f3e8ff', transparent: true, opacity: 0.9 }),
+        new THREE.TorusGeometry(sz * 2.25, 0.2 * pScale, 6, 24),
+        new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }),
       );
-      projGroup.add(core, redOrb, blueOrb, arc);
+      projGroup.add(core, crossStar, redRing, blueRing, arc);
       duration = 0.46;
     } else if (spell.id === 'black_hole') {
-      const sz = 4.0 * (0.82 + pScale * 0.62);
+      // Relativistic Singularity: dark abyssal core + tilted accretion ring + TWIN polar plasma jets!
+      const sz = 3.8 * (0.82 + pScale * 0.62);
       const horizon = new THREE.Mesh(
-        new THREE.SphereGeometry(sz, 20, 16),
+        new THREE.OctahedronGeometry(sz, 1),
         new THREE.MeshBasicMaterial({ color: '#040108' }),
       );
       const disk = new THREE.Mesh(
-        new THREE.TorusGeometry(sz * 1.95, sz * 0.34, 8, 36),
+        new THREE.TorusGeometry(sz * 2.25, sz * 0.36, 6, 32),
         new THREE.MeshBasicMaterial({ color: '#d946ef', transparent: true, opacity: 0.92 }),
       );
       disk.rotation.x = Math.PI * 0.44;
       const lens = new THREE.Mesh(
-        new THREE.TorusGeometry(sz * 1.48, sz * 0.14, 8, 32),
-        new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.85 }),
+        new THREE.TorusGeometry(sz * 1.55, sz * 0.14, 6, 28),
+        new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.9 }),
       );
-      projGroup.add(horizon, disk, lens);
+      const jetGeo = new THREE.CylinderGeometry(0.45 * pScale, 1.8 * pScale, sz * 5.2, 8, 1, true);
+      const jetMat = new THREE.MeshBasicMaterial({
+        color: '#e879f9',
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const jet = new THREE.Mesh(jetGeo, jetMat);
+      projGroup.add(horizon, disk, lens, jet);
       duration = 0.62;
     } else if (spell.id === 'flame_arrow') {
       noTumble = true;
@@ -983,6 +1055,15 @@ export class VfxEngine {
         horn.position.set(hs * 1.4 * s, 1.6 * s, -1.5 * s);
         horn.rotation.set(-0.7, 0, hs * -0.35);
         projGroup.add(horn);
+
+        // Sweeping crystalline ice wings
+        const fin = new THREE.Mesh(
+          new THREE.BoxGeometry(6.8 * s, 0.35, 3.4 * s),
+          new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.9 }),
+        );
+        fin.position.set(hs * 4.2 * s, 0.6 * s, -5.2 * s);
+        fin.rotation.y = hs * -0.5;
+        projGroup.add(fin);
       }
       for (let i = 1; i <= 7; i++) {
         const seg = new THREE.Mesh(
@@ -994,48 +1075,66 @@ export class VfxEngine {
       }
       projGroup.lookAt(target);
     } else if (spell.id === 'rasengan') {
-      const sz = 2.6 * (0.85 + pScale * 0.65);
-      const inner = new THREE.Mesh(
-        new THREE.SphereGeometry(sz, 18, 14),
-        new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.88 }),
+      // Giant Wind-Style Rasenshuriken: 4 razor-curved turbine blades spinning around a vortex core!
+      const sz = 2.8 * (0.85 + pScale * 0.65);
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(sz * 0.95, 0),
+        new THREE.MeshBasicMaterial({ color: '#ffffff' }),
       );
-      for (let r = 0; r < 3; r++) {
-        const swirl = new THREE.Mesh(
-          new THREE.TorusGeometry(sz * (1.12 + r * 0.16), 0.26 * pScale, 8, 28),
-          new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 }),
+      projGroup.add(core);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const blade = new THREE.Mesh(
+          new THREE.ConeGeometry(sz * 0.62, sz * 3.6, 4),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? '#38bdf8' : '#e0f2fe', transparent: true, opacity: 0.94 }),
         );
-        swirl.rotation.set(r * 1.05, r * 0.82, 0);
-        projGroup.add(swirl);
+        blade.position.set(Math.cos(ang) * sz * 1.75, 0, Math.sin(ang) * sz * 1.75);
+        blade.rotation.z = Math.PI / 2;
+        blade.rotation.y = -ang + 0.35;
+        projGroup.add(blade);
       }
-      projGroup.add(inner);
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(sz * 1.35, 0.28 * pScale, 6, 26),
+        new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.9 }),
+      );
+      halo.rotation.x = Math.PI / 2;
+      projGroup.add(halo);
       duration = 0.42;
     } else {
-      // Spirit Bomb (Genki Dama): giant radiant sky-blue star sphere with 12 orbiting golden wisps!
-      const sz = 4.9 * (0.85 + pScale * 0.72);
-      const core = new THREE.Mesh(
-        new THREE.SphereGeometry(sz, 22, 18),
-        new THREE.MeshBasicMaterial({ color: '#60a5fa' }),
+      // Spirit Bomb (Genki Dama): Radiant Celestial Astrolabe Star Nova (NOT a plain sphere!)
+      const sz = 4.6 * (0.85 + pScale * 0.72);
+      const starA = new THREE.Mesh(
+        new THREE.OctahedronGeometry(sz, 0),
+        new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
       );
-      const aura = new THREE.Mesh(
-        new THREE.SphereGeometry(sz * 1.18, 18, 14),
-        new THREE.MeshBasicMaterial({
-          color: '#e0f2fe',
-          transparent: true,
-          opacity: 0.45,
-          blending: THREE.AdditiveBlending,
-        }),
+      const starB = new THREE.Mesh(
+        new THREE.OctahedronGeometry(sz * 0.92, 0),
+        new THREE.MeshBasicMaterial({ color: '#e0f2fe' }),
       );
-      projGroup.add(core, aura);
+      starB.rotation.set(Math.PI / 4, Math.PI / 4, 0);
+      projGroup.add(starA, starB);
+      for (let r = 0; r < 3; r++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(sz * (1.28 + r * 0.22), 0.34 * pScale, 6, 30),
+          new THREE.MeshBasicMaterial({
+            color: r === 1 ? '#fef08a' : '#bae6fd',
+            transparent: true,
+            opacity: 0.9,
+          }),
+        );
+        ring.rotation.set(r * 1.02, r * 0.68, 0);
+        projGroup.add(ring);
+      }
       for (let w = 0; w < 12; w++) {
         const a = (w / 12) * Math.PI * 2;
         const wisp = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.65 * pScale, 0),
+          new THREE.OctahedronGeometry(0.72 * pScale, 0),
           new THREE.MeshBasicMaterial({ color: '#fef08a' }),
         );
         wisp.position.set(
-          Math.cos(a) * sz * 1.48,
-          Math.sin(a * 2) * sz * 0.65,
-          Math.sin(a) * sz * 1.48,
+          Math.cos(a) * sz * 1.68,
+          Math.sin(a * 2) * sz * 0.72,
+          Math.sin(a) * sz * 1.68,
         );
         projGroup.add(wisp);
       }
@@ -1073,6 +1172,237 @@ export class VfxEngine {
         onImpact(pos);
       },
     });
+  }
+
+  /**
+   * Epic swirling sky-lightning convergence ("tok sehri tepadan chaqmoqlar aynalib bir yigilib otiladi"!):
+   * 8 jagged sky bolts spiral inward from high above, gather into one blinding core,
+   * then slam straight down with branching radial ground lightning forks!
+   */
+  public spawnSpiralLightningConvergence(
+    target: THREE.Vector3,
+    pScale: number,
+    primaryColor: string,
+    secondaryColor: string,
+    scaledRadius: number,
+    scaledSmoke: number,
+    smokeCore: string,
+    smokeOuter: string,
+    onImpact: (pos: THREE.Vector3) => void,
+  ) {
+    const stormGroup = new THREE.Group();
+    const coreY = target.y + 28;
+    stormGroup.position.set(target.x, target.y, target.z);
+    this.group.add(stormGroup);
+
+    const boltCount = 8;
+    const spiralBolts: THREE.Mesh[] = [];
+    for (let i = 0; i < boltCount; i++) {
+      const baseAngle = (i / boltCount) * Math.PI * 2;
+      const pts: THREE.Vector3[] = [];
+      const steps = 12;
+      for (let s = 0; s <= steps; s++) {
+        const f = s / steps;
+        const r = (1 - f) * (34 * (0.85 + pScale * 0.25)) + (f > 0.85 ? 0 : 1.8);
+        const a = baseAngle + f * Math.PI * 2.4;
+        const jitterX = s === 0 || s === steps ? 0 : (Math.random() - 0.5) * 4.2;
+        const jitterZ = s === 0 || s === steps ? 0 : (Math.random() - 0.5) * 4.2;
+        pts.push(
+          new THREE.Vector3(
+            Math.cos(a) * r + jitterX,
+            118 * (1 - f) + 28 * f,
+            Math.sin(a) * r + jitterZ,
+          ),
+        );
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const boltGeo = new THREE.TubeGeometry(curve, 22, 0.55 + (i % 2) * 0.25, 5, false);
+      const boltMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? secondaryColor : primaryColor,
+        transparent: true,
+        opacity: 0.96,
+      });
+      const bolt = new THREE.Mesh(boltGeo, boltMat);
+      stormGroup.add(bolt);
+      spiralBolts.push(bolt);
+    }
+
+    // 3 contracting horizontal electric halo rings above target
+    const haloRings: THREE.Mesh[] = [];
+    for (let r = 0; r < 3; r++) {
+      const ringGeo = new THREE.TorusGeometry(22 + r * 12, 0.58, 6, 30);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: r % 2 === 0 ? primaryColor : secondaryColor,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 32 + r * 24;
+      stormGroup.add(ring);
+      haloRings.push(ring);
+    }
+
+    // Converging high-voltage star core hovering right above target
+    const coreA = new THREE.Mesh(
+      new THREE.OctahedronGeometry(3.2 * (0.85 + pScale * 0.25), 0),
+      new THREE.MeshBasicMaterial({ color: secondaryColor, transparent: true, opacity: 0.96 }),
+    );
+    const coreB = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.6 * (0.85 + pScale * 0.25), 0),
+      new THREE.MeshBasicMaterial({ color: primaryColor, transparent: true, opacity: 0.9 }),
+    );
+    coreB.rotation.set(Math.PI / 4, Math.PI / 4, 0);
+    coreA.position.y = 28;
+    coreB.position.y = 28;
+    stormGroup.add(coreA, coreB);
+
+    const gatherDuration = 0.62;
+    let age = 0;
+    let blasted = false;
+
+    const disposeGroup = (grp: THREE.Object3D) => {
+      grp.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m.dispose());
+        }
+      });
+    };
+
+    const animate = () => {
+      age += 0.016;
+
+      if (age < gatherDuration) {
+        const f = age / gatherDuration;
+        // Bolts accelerate in a tight swirling spiral and contract straight into the gathering star!
+        stormGroup.rotation.y += 0.14 + f * 0.38;
+        const radialShrink = Math.max(0.18, 1 - f * 0.78);
+        spiralBolts.forEach((b, idx) => {
+          b.scale.set(radialShrink, 1 - f * 0.22, radialShrink);
+          (b.material as THREE.MeshBasicMaterial).opacity =
+            0.78 + Math.sin(age * 45 + idx) * 0.22;
+        });
+        haloRings.forEach((hr, idx) => {
+          const rs = Math.max(0.12, 1.0 - f * 0.85);
+          hr.scale.setScalar(rs);
+          hr.position.y = THREE.MathUtils.lerp(32 + idx * 24, 28, f);
+        });
+        const cScale = 0.4 + Math.pow(f, 1.6) * (2.6 + pScale * 0.6);
+        coreA.scale.setScalar(cScale);
+        coreB.scale.setScalar(cScale * 1.15);
+        coreA.rotation.y += 0.25;
+        coreB.rotation.x += 0.32;
+
+        if (Math.random() < 0.6) {
+          this.spawnSparks(
+            new THREE.Vector3(target.x, coreY, target.z),
+            primaryColor,
+            secondaryColor,
+            3,
+          );
+        }
+        requestAnimationFrame(animate);
+        return;
+      }
+
+      if (!blasted) {
+        blasted = true;
+        // Remove swirling gather meshes
+        this.group.remove(stormGroup);
+        disposeGroup(stormGroup);
+
+        // Stage 3: Blinding colossal thunder-lance slams straight down + 6 radial ground forks!
+        const strikeGroup = new THREE.Group();
+        strikeGroup.position.set(target.x, target.y, target.z);
+        this.group.add(strikeGroup);
+
+        const mainPts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 10; i++) {
+          const f = i / 10;
+          mainPts.push(
+            new THREE.Vector3(
+              i === 0 || i === 10 ? 0 : (Math.random() - 0.5) * 4.5,
+              f * 110,
+              i === 0 || i === 10 ? 0 : (Math.random() - 0.5) * 4.5,
+            ),
+          );
+        }
+        const mainBolt = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mainPts), 20, 2.2 * (0.85 + pScale * 0.22), 7, false),
+          new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 1.0 }),
+        );
+        const mainAura = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mainPts), 20, 4.4 * (0.85 + pScale * 0.22), 7, false),
+          new THREE.MeshBasicMaterial({
+            color: primaryColor,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        strikeGroup.add(mainAura, mainBolt);
+
+        // 6 branching jagged ground lightning forks shooting outward!
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+          const reach = scaledRadius * (0.85 + Math.random() * 0.45);
+          const fPts: THREE.Vector3[] = [];
+          for (let s = 0; s <= 6; s++) {
+            const frac = s / 6;
+            const perp = s === 0 || s === 6 ? 0 : (Math.random() - 0.5) * 6.5;
+            fPts.push(
+              new THREE.Vector3(
+                Math.cos(ang) * reach * frac - Math.sin(ang) * perp,
+                1.5 + (1 - frac) * 3.5,
+                Math.sin(ang) * reach * frac + Math.cos(ang) * perp,
+              ),
+            );
+          }
+          const fork = new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fPts), 14, 0.72, 5, false),
+            new THREE.MeshBasicMaterial({
+              color: k % 2 === 0 ? secondaryColor : primaryColor,
+              transparent: true,
+              opacity: 0.96,
+            }),
+          );
+          strikeGroup.add(fork);
+        }
+
+        // Trigger full destruction, shockwaves, crater & sparks on the exact thunderclap!
+        this.spawnShockRing(target, primaryColor, scaledRadius * 1.45, true, 0.72);
+        this.spawnShockRing(target, secondaryColor, scaledRadius * 1.9, false, 0.65);
+        this.spawnDenseSmokePlume(target, scaledSmoke, smokeCore, smokeOuter, 1.35 * (0.8 + pScale * 0.22), false);
+        this.spawnSparks(target, primaryColor, secondaryColor, 54);
+        this.spawnCrater(target, scaledRadius * 0.78, true);
+        onImpact(target);
+
+        let fadeAge = 0;
+        const fade = () => {
+          fadeAge += 0.016;
+          const ff = Math.min(1, fadeAge / 0.48);
+          strikeGroup.traverse((o) => {
+            if (o instanceof THREE.Mesh) {
+              (o.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - ff);
+            }
+          });
+          if (ff < 1) {
+            requestAnimationFrame(fade);
+          } else {
+            this.group.remove(strikeGroup);
+            disposeGroup(strikeGroup);
+          }
+        };
+        requestAnimationFrame(fade);
+      }
+    };
+
+    requestAnimationFrame(animate);
   }
 
   public spawnSwipeSlash(target: THREE.Vector3, angleRad = 0) {
@@ -1116,17 +1446,23 @@ export class VfxEngine {
     this.spawnDenseSmokePlume(target, 10, '#221b20', '#584a50', 0.72, false);
   }
 
-  /** Renders a blazing 3D katana cut line stretched cleanly from startWorld to endWorld! */
-  public spawnLineSlash(startWorld: THREE.Vector3, endWorld: THREE.Vector3) {
+  /** Renders a 3D katana cut line strictly proportional to the exact drawn length! */
+  public spawnLineSlash(startWorld: THREE.Vector3, endWorld: THREE.Vector3, screenLenPx = 240) {
     const dir = new THREE.Vector3().subVectors(endWorld, startWorld);
-    const len = Math.max(12, dir.length());
+    const len = Math.max(0.8, dir.length());
     const mid = startWorld.clone().add(endWorld).multiplyScalar(0.5);
+    const sizeFactor = THREE.MathUtils.clamp(screenLenPx / 260, 0.14, 1.35);
 
     const slashGroup = new THREE.Group();
     slashGroup.position.copy(mid);
-    slashGroup.lookAt(endWorld);
+    if (dir.lengthSq() > 0.001) {
+      slashGroup.lookAt(endWorld);
+    }
 
-    const outerGeo = new THREE.CylinderGeometry(2.6, 2.6, len, 8, 1, true);
+    const outerR = 0.18 + 1.8 * sizeFactor;
+    const coreR = 0.06 + 0.58 * sizeFactor;
+
+    const outerGeo = new THREE.CylinderGeometry(outerR, outerR, len, 8, 1, true);
     const outerMat = new THREE.MeshBasicMaterial({
       color: '#ff2442',
       transparent: true,
@@ -1138,7 +1474,7 @@ export class VfxEngine {
     const outer = new THREE.Mesh(outerGeo, outerMat);
     outer.rotation.x = Math.PI / 2;
 
-    const coreGeo = new THREE.CylinderGeometry(0.85, 0.85, len * 1.02, 6, 1, true);
+    const coreGeo = new THREE.CylinderGeometry(coreR, coreR, len * 1.01, 6, 1, true);
     const coreMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
@@ -1153,13 +1489,13 @@ export class VfxEngine {
     this.group.add(slashGroup);
 
     let age = 0;
-    const life = 0.42;
+    const life = 0.24 + 0.18 * sizeFactor;
     const step = () => {
       age += 0.016;
       const f = Math.min(1, age / life);
-      const scaleW = f < 0.25 ? 1 + f * 6.5 : Math.max(0.05, 2.62 * (1 - (f - 0.25) / 0.75));
+      const scaleW = f < 0.25 ? 1 + f * 3.8 : Math.max(0.05, 1.95 * (1 - (f - 0.25) / 0.75));
       outer.scale.set(scaleW, 1, scaleW);
-      core.scale.set(scaleW * 0.75, 1, scaleW * 0.75);
+      core.scale.set(scaleW * 0.72, 1, scaleW * 0.72);
       outerMat.opacity = 0.92 * (1 - f);
       coreMat.opacity = 1.0 * (1 - f);
       if (f < 1) {
@@ -1174,12 +1510,122 @@ export class VfxEngine {
     };
     requestAnimationFrame(step);
 
-    // Burst sparks evenly along the full cut line
-    const sparkSamples = Math.min(9, Math.max(4, Math.floor(len / 85)));
+    // Burst sparks strictly proportional to cut length
+    const sparkSamples = Math.min(8, Math.max(2, Math.round(sizeFactor * 6)));
+    const sparksPerSample = Math.max(2, Math.round(2 + sizeFactor * 4));
     for (let i = 0; i <= sparkSamples; i++) {
       const pt = new THREE.Vector3().lerpVectors(startWorld, endWorld, i / sparkSamples);
-      this.spawnSparks(pt, '#ff2442', '#ffffff', 7);
+      this.spawnSparks(pt, '#ff2442', '#ffffff', sparksPerSample);
     }
+  }
+
+  /** Leaves a crisp persistent dark surgical cut mark right on the exact hit surface! */
+  public spawnPersistentCutMark(
+    hitPoint: THREE.Vector3,
+    hitNormal: THREE.Vector3 | null,
+    tangentDir: THREE.Vector3 | null,
+    cutWorldWidth: number,
+    cutThickness = 0.36,
+    isCliff = false,
+  ) {
+    const w = THREE.MathUtils.clamp(cutWorldWidth, 1.0, 90);
+    const t = THREE.MathUtils.clamp(cutThickness, 0.2, 2.2);
+
+    const markGroup = new THREE.Group();
+    const n = hitNormal && hitNormal.lengthSq() > 0.001
+      ? hitNormal.clone().normalize()
+      : new THREE.Vector3(0, 0, 1);
+    markGroup.position.copy(hitPoint).addScaledVector(n, 0.24);
+
+    // Build exact surface-aligned orthonormal basis with X along the cut tangent!
+    let xAxis: THREE.Vector3;
+    if (tangentDir && tangentDir.lengthSq() > 0.001) {
+      xAxis = tangentDir.clone().addScaledVector(n, -tangentDir.dot(n));
+    } else {
+      xAxis = new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x);
+    }
+    if (xAxis.lengthSq() < 0.0001) {
+      xAxis = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+      xAxis.addScaledVector(n, -xAxis.dot(n));
+    }
+    xAxis.normalize();
+    const yAxis = new THREE.Vector3().crossVectors(n, xAxis).normalize();
+    const rotMat = new THREE.Matrix4().makeBasis(xAxis, yAxis, n);
+    markGroup.quaternion.setFromRotationMatrix(rotMat);
+
+    // Permanent recessed dark blade slit
+    const slitGeo = new THREE.PlaneGeometry(w, t);
+    const slitMat = new THREE.MeshBasicMaterial({
+      color: isCliff ? '#1b1714' : '#0c080a',
+      transparent: true,
+      opacity: 0.94,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    const slit = new THREE.Mesh(slitGeo, slitMat);
+
+    // Subtle dark outer lip for crisp anime gash contrast
+    const lipGeo = new THREE.PlaneGeometry(w * 1.05, t * 1.85);
+    const lipMat = new THREE.MeshBasicMaterial({
+      color: isCliff ? '#4d4138' : '#2f2024',
+      transparent: true,
+      opacity: 0.52,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const lip = new THREE.Mesh(lipGeo, lipMat);
+    lip.position.z = -0.02;
+
+    // Brief glowing hot edge that cools off while the dark cut stays behind
+    const emberGeo = new THREE.PlaneGeometry(w * 1.02, t * 1.5);
+    const emberMat = new THREE.MeshBasicMaterial({
+      color: '#ff2442',
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ember = new THREE.Mesh(emberGeo, emberMat);
+    ember.position.z = 0.04;
+
+    markGroup.add(lip, slit, ember);
+    this.group.add(markGroup);
+    this.persistentCutMarks.push(markGroup);
+
+    // Keep total persistent marks bounded
+    while (this.persistentCutMarks.length > 100) {
+      const oldest = this.persistentCutMarks.shift();
+      if (oldest) {
+        this.group.remove(oldest);
+        oldest.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach((m) => m.dispose());
+          }
+        });
+      }
+    }
+
+    let age = 0;
+    const coolLife = 0.78;
+    const cool = () => {
+      age += 0.016;
+      const f = Math.min(1, age / coolLife);
+      emberMat.opacity = 0.9 * (1 - f);
+      if (f < 1 && ember.parent) {
+        requestAnimationFrame(cool);
+      } else {
+        markGroup.remove(ember);
+        emberGeo.dispose();
+        emberMat.dispose();
+      }
+    };
+    requestAnimationFrame(cool);
   }
 
   /** Crisp glowing razor-cut seam spawned RIGHT at the exact 3D cut point on a sliced house or cliff! */
@@ -1420,6 +1866,18 @@ export class VfxEngine {
       c.mesh.geometry.dispose();
     });
     this.craters = [];
+
+    this.persistentCutMarks.forEach((g) => {
+      this.group.remove(g);
+      g.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m.dispose());
+        }
+      });
+    });
+    this.persistentCutMarks = [];
   }
 
   public dispose() {

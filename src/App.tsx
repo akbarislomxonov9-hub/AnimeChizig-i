@@ -48,6 +48,8 @@ const INITIAL_HUD: HudSnapshot = {
   autoRotate: false,
   slashMode: false,
   teleportMode: false,
+  isFlying: false,
+  stormWhiteout: 0,
   playerX: 10,
   playerZ: 94,
   playerYaw: 0.08,
@@ -279,12 +281,22 @@ export default function App() {
 
       const spellMatch = SPELLS.find((s) => s.key.toUpperCase() === e.key.toUpperCase());
       if (spellMatch) {
-        engine.selectSpell(spellMatch.id);
+        if (spellMatch.id === 'flight_mode') {
+          engine.toggleFlightMode();
+        } else {
+          engine.selectSpell(spellMatch.id);
+        }
+        return;
+      }
+      if (e.key === '=' || e.key === '+') {
+        engine.toggleFlightMode();
         return;
       }
       if (e.code === 'Space') {
         e.preventDefault();
-        engine.triggerSpellImmediate(hud.activeSpellId);
+        if (!hud.isFlying) {
+          engine.triggerSpellImmediate(hud.activeSpellId);
+        }
         return;
       }
       if (e.key === 'r' || e.key === 'R') {
@@ -314,7 +326,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hud.activeSpellId, hud.slashMode]);
+  }, [hud.activeSpellId, hud.slashMode, hud.isFlying]);
 
   const handleStartWithCamera = useCallback(() => {
     engineRef.current?.sound.unlock();
@@ -361,6 +373,14 @@ export default function App() {
   const handleToggleSlashMode = useCallback(() => {
     engineRef.current?.setSlashMode(!hud.slashMode);
   }, [hud.slashMode]);
+
+  const handleToggleFlightMode = useCallback(() => {
+    engineRef.current?.toggleFlightMode();
+  }, []);
+
+  const handleAdjustAltitude = useCallback((delta: number) => {
+    engineRef.current?.adjustFlightAltitude(delta);
+  }, []);
 
   const handleToggleTeleportMode = useCallback(() => {
     engineRef.current?.setTeleportMode(!hud.teleportMode);
@@ -409,6 +429,18 @@ export default function App() {
       {/* Manga impact frames + voiced subtitle callouts */}
       <ImpactFrameOverlay event={hud.impactEvent} />
 
+      {/* 1.0 FULL SECOND Lightning Blind-Whiteout Flash */}
+      {hud.stormWhiteout > 0.01 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-40 bg-white"
+          style={{
+            opacity: Math.min(1, hud.stormWhiteout),
+            boxShadow: 'inset 0 0 120px rgba(125,211,252,0.85)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Webcam hand tracker: 100% invisible on mobile so full 3D field shows! */}
       <WebcamPip
         open={cameraOpen}
@@ -434,10 +466,32 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={handleToggleSlashMode}
+            className={`comic-btn shrink-0 px-2.5 py-1 text-[10px] font-extrabold cursor-pointer whitespace-nowrap ${
+              hud.slashMode
+                ? 'bg-[#c92a2a] text-white'
+                : 'bg-[#f8f6f0] text-[#141923]'
+            }`}
+          >
+            ✂️ Kesish
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleFlightMode}
+            className={`comic-btn shrink-0 px-2.5 py-1 text-[10px] font-extrabold cursor-pointer whitespace-nowrap ${
+              hud.isFlying
+                ? 'bg-[#0284c7] text-white'
+                : 'bg-[#f8f6f0] text-[#141923]'
+            }`}
+          >
+            🪽 {hud.isFlying ? 'Uchyapti' : 'Uchish'}
+          </button>
+          <button
+            type="button"
             onClick={() => setCameraHidden((v) => !v)}
             className="comic-btn shrink-0 bg-[#f8f6f0] px-2 py-1 text-[10px] font-extrabold text-[#141923] cursor-pointer whitespace-nowrap"
           >
-            {cameraHidden ? '📷 Ochish' : '📷 Kichik'}
+            {cameraHidden ? '📷 Ochish' : '📷 Yashir'}
           </button>
           {TELEPORT_LANDMARKS.slice(0, 6).map((lm) => (
             <button
@@ -449,6 +503,28 @@ export default function App() {
               {lm.nameUz}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Mobile: compact floating altitude buttons while flying */}
+      {isMobile && entered && hud.isFlying && (
+        <div className="fixed right-2.5 bottom-28 z-30 flex flex-col gap-1.5 pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => handleAdjustAltitude(24)}
+            className="comic-btn bg-[#0284c7] px-3 py-2 text-xs font-black text-white cursor-pointer"
+            aria-label="Yuqoriga uchish"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            onClick={() => handleAdjustAltitude(-24)}
+            className="comic-btn bg-[#f8f6f0] px-3 py-2 text-xs font-black text-[#141923] cursor-pointer"
+            aria-label="Pastga tushish"
+          >
+            ↓
+          </button>
         </div>
       )}
 
@@ -580,6 +656,8 @@ export default function App() {
           }}
           onToggleAudio={handleToggleAudio}
           onToggleSlashMode={handleToggleSlashMode}
+          onToggleFlightMode={handleToggleFlightMode}
+          onAdjustAltitude={handleAdjustAltitude}
           onToggleTeleportMode={handleToggleTeleportMode}
           onTeleportToCoords={handleTeleportToCoords}
           onOpenArena={() => {

@@ -1,4 +1,59 @@
-import { SpellDefinition } from './types';
+import { SpellDefinition, SpellId } from './types';
+
+interface AnimeVoiceProfile {
+  jp: string;
+  pitch: number;
+  rate: number;
+  archetype: 'deep' | 'hero' | 'sharp' | 'beast' | 'calm';
+  lang?: 'ja' | 'en';
+}
+
+const ANIME_JP_SCRIPT: Record<SpellId, AnimeVoiceProfile> = {
+  solar_pillar: { jp: '天罰！光よ、砕け！', pitch: 0.72, rate: 0.94, archetype: 'deep' },
+  hollow_purple: { jp: '虚式、むらさき！', pitch: 0.78, rate: 0.88, archetype: 'calm' },
+  crimson_slash: { jp: '解！', pitch: 0.68, rate: 1.24, archetype: 'sharp' },
+  flame_arrow: { jp: 'フーガ！燃やせ！', pitch: 0.7, rate: 0.96, archetype: 'deep' },
+  almighty_push: { jp: '神羅天征！', pitch: 0.68, rate: 0.86, archetype: 'deep' },
+  lightning_blade: { jp: '千鳥！いけ！', pitch: 1.08, rate: 1.18, archetype: 'sharp' },
+  rasengan: { jp: '螺旋丸！', pitch: 1.14, rate: 1.16, archetype: 'hero' },
+  domain_expansion: { jp: '領域展開！無量空処！', pitch: 0.64, rate: 0.8, archetype: 'deep' },
+  meteor_drop: { jp: '天碍震星！', pitch: 0.64, rate: 0.82, archetype: 'deep' },
+  quake_shatter: { jp: 'グラグラ！砕けろ！', pitch: 0.6, rate: 0.84, archetype: 'beast' },
+  spirit_bomb: { jp: '元気玉！', pitch: 1.12, rate: 1.04, archetype: 'hero' },
+  amaterasu: { jp: '天照！', pitch: 0.72, rate: 0.92, archetype: 'calm' },
+  susanoo_blade: { jp: '完成体、須佐能乎！切れ！', pitch: 0.68, rate: 0.92, archetype: 'deep' },
+  ice_dragon: { jp: '氷輪丸！凍れ！', pitch: 0.88, rate: 0.98, archetype: 'calm' },
+  black_hole: { jp: '闇に落ちろ！', pitch: 0.58, rate: 0.82, archetype: 'beast' },
+  bijuu_bomb: { jp: '尾獣玉！', pitch: 0.56, rate: 0.88, archetype: 'beast' },
+  elem_fire: { jp: '火遁！豪火滅却！', pitch: 0.74, rate: 0.98, archetype: 'deep' },
+  elem_water: { jp: '水遁！大瀑布の術！', pitch: 0.96, rate: 1.06, archetype: 'hero' },
+  elem_earth: { jp: '土遁！岩柱！', pitch: 0.66, rate: 0.92, archetype: 'deep' },
+  elem_wind: { jp: '風遁！竜巻！', pitch: 1.06, rate: 1.12, archetype: 'sharp' },
+  titan_colossus: { jp: '超大型巨人！', pitch: 0.54, rate: 0.82, archetype: 'beast' },
+  titan_inferno: { jp: '豪火の巨人！燃えろ！', pitch: 0.56, rate: 0.86, archetype: 'beast' },
+  titan_armor: { jp: '鎧の巨人！突撃！', pitch: 0.62, rate: 0.94, archetype: 'beast' },
+  bird_phoenix: { jp: '不死鳥！鳳凰の舞！', pitch: 1.04, rate: 1.06, archetype: 'hero' },
+  bird_crows: { jp: 'カラスよ！万華鏡！', pitch: 0.74, rate: 0.9, archetype: 'calm' },
+  bird_thunder: { jp: '雷鳥！麒麟よ、落ちろ！', pitch: 0.98, rate: 1.1, archetype: 'sharp' },
+  beast_wolf: { jp: '銀狼！氷の牙！', pitch: 0.88, rate: 1.06, archetype: 'sharp' },
+  beast_dragon: { jp: '青龍！空から砕け！', pitch: 0.68, rate: 0.9, archetype: 'deep' },
+  beast_nine_tails: { jp: '九尾！咆哮！', pitch: 0.56, rate: 0.88, archetype: 'beast' },
+  beast_turtle: { jp: '玄武！大地を揺らせ！', pitch: 0.6, rate: 0.84, archetype: 'deep' },
+  shadow_clone: { jp: '影分身の術！', pitch: 1.12, rate: 1.22, archetype: 'hero' },
+  flight_mode: { jp: 'Take flight!', pitch: 1.05, rate: 1.15, archetype: 'hero', lang: 'en' },
+  marvel_ironman: { jp: 'I am Iron Man!', pitch: 0.86, rate: 1.02, archetype: 'calm', lang: 'en' },
+  marvel_thor: { jp: 'Bring me Thanos!', pitch: 0.66, rate: 1.05, archetype: 'deep', lang: 'en' },
+  marvel_hulk: { jp: 'Hulk Smash!', pitch: 0.52, rate: 0.86, archetype: 'beast', lang: 'en' },
+  marvel_cap: { jp: 'Avengers, assemble!', pitch: 0.82, rate: 1.02, archetype: 'hero', lang: 'en' },
+  marvel_strange: { jp: 'By the Vishanti!', pitch: 0.74, rate: 0.98, archetype: 'calm', lang: 'en' },
+  marvel_wanda: { jp: 'You are in my Hex!', pitch: 1.14, rate: 0.98, archetype: 'sharp', lang: 'en' },
+  marvel_spiderman: { jp: 'Thwip! Maximum web!', pitch: 1.18, rate: 1.18, archetype: 'hero', lang: 'en' },
+  marvel_panther: { jp: 'Wakanda forever!', pitch: 0.76, rate: 0.98, archetype: 'deep', lang: 'en' },
+  marvel_thanos: { jp: 'I am inevitable!', pitch: 0.56, rate: 0.82, archetype: 'beast', lang: 'en' },
+  marvel_antman: { jp: 'Going big!', pitch: 1.04, rate: 1.1, archetype: 'hero', lang: 'en' },
+  marvel_wolverine: { jp: 'Berserker barrage!', pitch: 0.62, rate: 1.12, archetype: 'beast', lang: 'en' },
+  marvel_groot: { jp: 'I am Groot!', pitch: 0.6, rate: 0.88, archetype: 'deep', lang: 'en' },
+};
 
 export class AnimeSoundEngine {
   private ctx: AudioContext | null = null;
@@ -35,6 +90,13 @@ export class AnimeSoundEngine {
   }
 
   public unlock() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices();
+      } catch {
+        // ignore
+      }
+    }
     const ctx = this.ensureContext();
     if (ctx && !this.ambientSource && this.noiseBuffer) {
       try {
@@ -175,14 +237,122 @@ export class AnimeSoundEngine {
     sub.stop(now + 0.32);
   }
 
+  private pickBestVoice(langPrefix: 'ja' | 'en'): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    const filtered = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+    if (filtered.length === 0) return null;
+    const preferred =
+      langPrefix === 'ja'
+        ? ['keita', 'ichiro', 'otoya', 'hattori', 'google 日本語', 'natural', 'kyoko', 'o-ren']
+        : ['daniel', 'andrew', 'guy', 'christopher', 'google us english', 'alex', 'natural', 'samantha'];
+    for (const kw of preferred) {
+      const match = filtered.find((v) => v.name.toLowerCase().includes(kw));
+      if (match) return match;
+    }
+    return filtered[0];
+  }
+
+  private pickBestJapaneseVoice(): SpeechSynthesisVoice | null {
+    return this.pickBestVoice('ja');
+  }
+
+  /** Layered dramatic anime battle-cry formant aura burst (works even when TTS voices are absent!). */
+  private playAnimeVoiceAura(archetype: AnimeVoiceProfile['archetype']) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+
+    const baseHz =
+      archetype === 'beast'
+        ? 108
+        : archetype === 'deep'
+          ? 135
+          : archetype === 'calm'
+            ? 175
+            : archetype === 'sharp'
+              ? 235
+              : 215;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(baseHz * 0.92, now);
+    osc.frequency.exponentialRampToValueAtTime(baseHz * 1.28, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(baseHz * 0.78, now + 0.28);
+
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.Q.value = 3.8;
+    formant.frequency.setValueAtTime(archetype === 'sharp' ? 1280 : 860, now);
+    formant.frequency.exponentialRampToValueAtTime(archetype === 'beast' ? 420 : 620, now + 0.26);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    osc.connect(formant);
+    formant.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  }
+
+  /** Swirling high-voltage rising coil + crackling snaps while sky lightning gathers before blasting! */
+  public playLightningGatherSound() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+
+    // Rising spiraling electric whine
+    const coil = ctx.createOscillator();
+    const coilGain = ctx.createGain();
+    coil.type = 'sawtooth';
+    coil.frequency.setValueAtTime(220, now);
+    coil.frequency.exponentialRampToValueAtTime(1920, now + 0.56);
+    coil.frequency.exponentialRampToValueAtTime(110, now + 0.66);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.Q.value = 2.6;
+    hp.frequency.setValueAtTime(600, now);
+    hp.frequency.exponentialRampToValueAtTime(3600, now + 0.56);
+    coilGain.gain.setValueAtTime(0.05, now);
+    coilGain.gain.linearRampToValueAtTime(0.22, now + 0.52);
+    coilGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    coil.connect(hp);
+    hp.connect(coilGain);
+    coilGain.connect(ctx.destination);
+    coil.start(now);
+    coil.stop(now + 0.7);
+
+    // 7 rapid circling static snaps leading into the drop
+    for (let i = 0; i < 7; i++) {
+      const t = now + i * 0.075;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 4.2;
+      bp.frequency.value = 1800 + i * 420 + Math.random() * 350;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.11 + i * 0.015, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(ctx.destination);
+      src.start(t);
+      src.stop(t + 0.06);
+    }
+  }
+
   public playTeleportVoice() {
     if (!this.enabled || !this.voiceEnabled || typeof window === 'undefined') return;
+    this.playAnimeVoiceAura('sharp');
     if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance('瞬間移動!');
-      const voices = window.speechSynthesis.getVoices();
-      const jpVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ja'));
+      const utter = new SpeechSynthesisUtterance('瞬間移動！');
+      const jpVoice = this.pickBestJapaneseVoice();
       if (jpVoice) {
         utter.voice = jpVoice;
         utter.lang = jpVoice.lang;
@@ -190,8 +360,8 @@ export class AnimeSoundEngine {
         utter.lang = 'ja-JP';
       }
       utter.pitch = 1.05;
-      utter.rate = 1.25;
-      utter.volume = 0.9;
+      utter.rate = 1.24;
+      utter.volume = 0.95;
       window.speechSynthesis.speak(utter);
     } catch {
       // ignore speech synthesis restrictions
@@ -288,52 +458,31 @@ export class AnimeSoundEngine {
 
   public playSpellVoice(spell: SpellDefinition) {
     if (!this.enabled || !this.voiceEnabled || typeof window === 'undefined') return;
-    if (!('speechSynthesis' in window)) return;
+    const profile = ANIME_JP_SCRIPT[spell.id] ?? {
+      jp: spell.voiceLine,
+      pitch: 0.85,
+      rate: 1.0,
+      archetype: 'hero' as const,
+    };
 
+    // Always fire subtle dramatic battle-cry energy resonance alongside real Japanese voice
+    this.playAnimeVoiceAura(profile.archetype);
+
+    if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(spell.voiceLine);
-      const voices = window.speechSynthesis.getVoices();
-      const jpVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ja'));
-      if (jpVoice) {
-        utter.voice = jpVoice;
-        utter.lang = jpVoice.lang;
+      const targetLang = profile.lang ?? 'ja';
+      const utter = new SpeechSynthesisUtterance(profile.jp);
+      const voice = this.pickBestVoice(targetLang);
+      if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang;
       } else {
-        utter.lang = 'ja-JP';
+        utter.lang = targetLang === 'ja' ? 'ja-JP' : 'en-US';
       }
-
-      switch (spell.id) {
-        case 'solar_pillar':
-          utter.pitch = 0.85;
-          utter.rate = 0.92;
-          break;
-        case 'hollow_purple':
-          utter.pitch = 0.78;
-          utter.rate = 0.86;
-          break;
-        case 'crimson_slash':
-          utter.pitch = 0.68;
-          utter.rate = 1.18;
-          break;
-        case 'domain_expansion':
-        case 'quake_shatter':
-          utter.pitch = 0.6;
-          utter.rate = 0.78;
-          break;
-        case 'meteor_drop':
-          utter.pitch = 0.7;
-          utter.rate = 0.82;
-          break;
-        case 'rasengan':
-        case 'lightning_blade':
-          utter.pitch = 1.12;
-          utter.rate = 1.12;
-          break;
-        default:
-          utter.pitch = 0.82;
-          utter.rate = 0.98;
-      }
-      utter.volume = 0.95;
+      utter.pitch = profile.pitch;
+      utter.rate = profile.rate;
+      utter.volume = 1.0;
       window.speechSynthesis.speak(utter);
     } catch {
       // ignore speech synthesis restrictions
@@ -515,6 +664,62 @@ export class AnimeSoundEngine {
       accent.frequency.exponentialRampToValueAtTime(160, now + 0.14);
       accentGain.gain.setValueAtTime(0.26, now);
       accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    } else if (spell.id === 'marvel_ironman') {
+      // Repulsor turbine whine + plasma boom
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(1400, now);
+      accent.frequency.exponentialRampToValueAtTime(340, now + 0.45);
+      accentGain.gain.setValueAtTime(0.22, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+    } else if (spell.id === 'marvel_cap') {
+      // Vibranium metallic shield ring ping!
+      accent.type = 'triangle';
+      accent.frequency.setValueAtTime(1860, now);
+      accent.frequency.exponentialRampToValueAtTime(1120, now + 0.35);
+      accentGain.gain.setValueAtTime(0.24, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    } else if (spell.id === 'marvel_hulk') {
+      // Colossal Hulk ground seismic roar
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(98, now);
+      accent.frequency.exponentialRampToValueAtTime(24, now + 1.35);
+      accentGain.gain.setValueAtTime(0.32, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+    } else if (spell.id === 'marvel_strange') {
+      // Mystic mandala chime sweep
+      accent.type = 'sine';
+      accent.frequency.setValueAtTime(980, now);
+      accent.frequency.exponentialRampToValueAtTime(1960, now + 0.18);
+      accent.frequency.exponentialRampToValueAtTime(420, now + 0.85);
+      accentGain.gain.setValueAtTime(0.18, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    } else if (spell.id === 'marvel_spiderman') {
+      // Crisp Web Thwip snap!
+      accent.type = 'square';
+      accent.frequency.setValueAtTime(2600, now);
+      accent.frequency.exponentialRampToValueAtTime(280, now + 0.11);
+      accentGain.gain.setValueAtTime(0.2, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    } else if (spell.id === 'marvel_thanos') {
+      // Golden Infinity Snap cosmic chime + abyssal drop!
+      accent.type = 'triangle';
+      accent.frequency.setValueAtTime(2400, now);
+      accent.frequency.exponentialRampToValueAtTime(42, now + 1.15);
+      accentGain.gain.setValueAtTime(0.28, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+    } else if (spell.id === 'marvel_wolverine') {
+      // Adamantium triple-blade SNIKT!
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(3400, now);
+      accent.frequency.exponentialRampToValueAtTime(620, now + 0.18);
+      accentGain.gain.setValueAtTime(0.2, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    } else if (spell.id === 'marvel_groot') {
+      accent.type = 'sawtooth';
+      accent.frequency.setValueAtTime(118, now);
+      accent.frequency.exponentialRampToValueAtTime(46, now + 0.95);
+      accentGain.gain.setValueAtTime(0.24, now);
+      accentGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
     } else {
       accent.type = 'triangle';
       accent.frequency.setValueAtTime(280, now);

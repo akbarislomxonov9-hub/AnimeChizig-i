@@ -75,64 +75,67 @@ export function WebcamPip({
 
   return (
     <div
-      className={`comic-panel fixed left-2 sm:left-4 z-30 overflow-hidden transition-transform duration-150 ${
+      className={`fixed left-2 sm:left-4 z-30 overflow-hidden rounded-xl border-2 border-[#141923] bg-[#0f172a] shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all duration-150 ${
         expanded
-          ? 'bottom-2 sm:bottom-24 w-[min(320px,62vw)] sm:w-[340px]'
-          : 'bottom-2 sm:bottom-24 w-[134px] sm:w-[216px]'
+          ? 'bottom-2 sm:bottom-24 w-[min(320px,68vw)] sm:w-[336px]'
+          : 'bottom-2 sm:bottom-24 w-[138px] sm:w-[224px]'
       }`}
     >
-      {/* Compact camera header bar */}
-      <div className="flex items-center justify-between border-b-2 border-[#141923] bg-[#f8f6f0] px-2.5 py-1">
+      {/* Compact translucent header with live green JONLI badge */}
+      <div className="flex items-center justify-between gap-1 border-b border-white/15 bg-[#0f172a]/95 px-2 py-1 text-white">
         <div className="flex min-w-0 items-center gap-1.5">
-          {handCount > 0 ? (
-            <Camera className="h-3.5 w-3.5 shrink-0 text-[#1b6e42]" />
-          ) : (
-            <CameraOff className="h-3.5 w-3.5 shrink-0 text-[#5a6270]" />
-          )}
-          <span className="truncate text-[11px] font-bold text-[#141923]">
-            {gestureLabel}
+          <span
+            className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+              handCount > 0 ? 'animate-pulse bg-[#22c55e]' : 'bg-[#facc15]'
+            }`}
+          />
+          <span className="shrink-0 text-[9px] font-black tracking-wider text-[#22c55e]">
+            JONLI
+          </span>
+          <span className="hidden truncate text-[10px] font-bold text-white/90 sm:inline">
+            · {gestureLabel}
           </span>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-0.5">
           {onHide && (
             <button
               type="button"
               onClick={onHide}
-              className="p-0.5 text-[#141923] hover:bg-[#e7e2d5] cursor-pointer"
+              className="rounded p-0.5 text-white/85 hover:bg-white/15 cursor-pointer"
               aria-label="Kamerani yashirish"
               title="Kamerani yashirib, qo‘l boshqaruvini davom ettirish"
             >
-              <EyeOff className="h-3.5 w-3.5" />
+              <EyeOff className="h-3 w-3" />
             </button>
           )}
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="p-0.5 text-[#141923] hover:bg-[#e7e2d5] cursor-pointer"
+            className="rounded p-0.5 text-white/85 hover:bg-white/15 cursor-pointer"
             aria-label={expanded ? 'Kichraytirish' : 'Kattalashtirish'}
             title={expanded ? 'Kichraytirish' : 'Kattalashtirish'}
           >
             {expanded ? (
-              <Minimize2 className="h-3.5 w-3.5" />
+              <Minimize2 className="h-3 w-3" />
             ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Maximize2 className="h-3 w-3" />
             )}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="p-0.5 text-[#141923] hover:bg-[#e7e2d5] cursor-pointer"
+            className="rounded p-0.5 text-white/85 hover:bg-red-500/30 cursor-pointer"
             aria-label="Kamerani yopish"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3 w-3" />
           </button>
         </div>
       </div>
 
-      {/* Live mirrored video + hand skeleton & walk/turn zone guides */}
+      {/* Live mirrored video clearly showing what the person is doing + hand skeleton */}
       <div
-        className={`relative w-full bg-[#1a202c] ${
-          expanded ? 'h-[40vh] max-h-[240px] sm:h-[224px]' : 'h-[92px] sm:h-[132px]'
+        className={`relative w-full bg-[#111827] ${
+          expanded ? 'h-[40vh] max-h-[240px] sm:h-[224px]' : 'h-[104px] sm:h-[144px]'
         }`}
       >
         <video
@@ -140,7 +143,7 @@ export function WebcamPip({
           autoPlay
           playsInline
           muted
-          className="h-full w-full -scale-x-100 object-cover"
+          className="h-full w-full -scale-x-100 object-cover object-center"
         />
         <canvas
           ref={canvasRef}
@@ -148,26 +151,39 @@ export function WebcamPip({
           height={240}
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
-        <div className="absolute bottom-1 left-1.5 right-1.5 flex items-center justify-between text-[10px] font-semibold text-white">
-          <span className="max-w-[160px] truncate bg-black/70 px-1.5 py-0.5">
-            {status}
+        <div className="pointer-events-none absolute bottom-1 left-1 right-1 flex items-center justify-between gap-1 text-[9px] font-bold text-white">
+          <span className="max-w-[100px] sm:max-w-[155px] truncate rounded bg-black/70 px-1.5 py-0.5 backdrop-blur-sm">
+            {gestureLabel}
           </span>
-          {handCount > 0 && (
-            <span className="font-mono-num bg-black/75 px-1.5 py-0.5">
-              {handCount} qo‘l
+          {handCount > 0 ? (
+            <span className="font-mono-num shrink-0 rounded bg-[#16a34a]/90 px-1.5 py-0.5 text-white">
+              {handCount}✋
+            </span>
+          ) : (
+            <span className="shrink-0 rounded bg-black/60 px-1 py-0.5 text-white/80">
+              {handCount === 0 && status.includes('Xato') ? 'Xato' : ''}
             </span>
           )}
         </div>
       </div>
-      <div className="flex items-center justify-between border-t-2 border-[#141923] bg-[#f8f6f0] px-2 py-0.5 text-[9px] font-bold text-[#141923]">
-        <span>B·K·O·N·J</span>
-        <span className="flex items-center gap-1.5">
+
+      {/* Subtle status footer on desktop / expanded mobile */}
+      <div className={`items-center justify-between border-t border-white/10 bg-[#0f172a] px-2 py-0.5 text-[9px] font-semibold text-white/80 ${expanded ? 'flex' : 'hidden sm:flex'}`}>
+        <span className="flex items-center gap-1 truncate">
+          {handCount > 0 ? (
+            <Camera className="h-2.5 w-2.5 shrink-0 text-[#22c55e]" />
+          ) : (
+            <CameraOff className="h-2.5 w-2.5 shrink-0 text-white/50" />
+          )}
+          <span className="truncate">{status}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 pl-1">
           <span className="inline-flex items-center gap-0.5">
-            <span className="inline-block h-2 w-2 rounded-full bg-[#22c55e]" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
             ochiq
           </span>
           <span className="inline-flex items-center gap-0.5">
-            <span className="inline-block h-2 w-2 rounded-full bg-[#ef4444]" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
             yopiq
           </span>
         </span>

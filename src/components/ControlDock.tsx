@@ -27,6 +27,8 @@ interface ControlDockProps {
   onToggleCamera: () => void;
   onToggleAudio: () => void;
   onToggleSlashMode: () => void;
+  onToggleFlightMode: () => void;
+  onAdjustAltitude: (delta: number) => void;
   onToggleTeleportMode: () => void;
   onTeleportToCoords: (x: number, z: number, label?: string) => void;
   onOpenArena: () => void;
@@ -47,6 +49,8 @@ export function ControlDock({
   onToggleCamera,
   onToggleAudio,
   onToggleSlashMode,
+  onToggleFlightMode,
+  onAdjustAltitude,
   onToggleTeleportMode,
   onTeleportToCoords,
   onOpenArena,
@@ -60,6 +64,14 @@ export function ControlDock({
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showTeleportMenu, setShowTeleportMenu] = useState(false);
+  const [spellTab, setSpellTab] = useState<'all' | 'anime' | 'marvel'>('all');
+
+  const visibleSpells =
+    spellTab === 'marvel'
+      ? SPELLS.filter((s) => s.id.startsWith('marvel_'))
+      : spellTab === 'anime'
+        ? SPELLS.filter((s) => !s.id.startsWith('marvel_'))
+        : SPELLS;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -150,10 +162,24 @@ export function ControlDock({
                 ? 'bg-[#c92a2a] text-white'
                 : 'bg-[#f8f6f0] text-[#141923]'
             }`}
-            title="Barmoq bilan silab kesish rejimi"
+            title="Kesish rejimini yoqish (X) — yoqilgach chiziq tortib kesing"
           >
             <Scissors className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden md:inline">Kesish</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleFlightMode}
+            className={`comic-btn flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap cursor-pointer sm:px-3 sm:text-xs ${
+              hud.isFlying
+                ? 'bg-[#0284c7] text-white'
+                : 'bg-[#f8f6f0] text-[#141923]'
+            }`}
+            title="Osmonda uchish (=) — Space ko‘tarilish, Ctrl tushish"
+          >
+            <span aria-hidden="true">🪽</span>
+            <span className="hidden md:inline">{hud.isFlying ? 'Uchyapti' : 'Uchish'}</span>
           </button>
 
           <button
@@ -301,49 +327,118 @@ export function ControlDock({
         <div className="absolute left-0 top-1/2 h-[2px] w-full -translate-y-1/2 bg-white shadow-[0_0_2px_#000]" />
       </div>
 
-      {/* Collapsible Bottom Dock with ALL 10 Spells */}
+      {/* Floating Altitude Controls while Flying */}
+      {hud.isFlying && (
+        <div className="fixed right-4 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => onAdjustAltitude(24)}
+            className="comic-btn flex items-center gap-1 bg-[#0284c7] px-3 py-2 text-xs font-extrabold text-white cursor-pointer"
+            title="Yuqoriga ko‘tarilish (Space)"
+          >
+            <span>↑</span>
+            <span>Yuqoriga</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onAdjustAltitude(-24)}
+            className="comic-btn flex items-center gap-1 bg-[#f8f6f0] px-3 py-2 text-xs font-extrabold text-[#141923] cursor-pointer"
+            title="Pastga tushish (Ctrl)"
+          >
+            <span>↓</span>
+            <span>Pastga</span>
+          </button>
+        </div>
+      )}
+
+      {/* Collapsible Bottom Dock with ALL 44 Spells + Anime / Marvel filter tabs */}
       <div
         className={`fixed bottom-0 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center transition-transform duration-200 ${
           dockCollapsed ? 'translate-y-[calc(100%-30px)]' : 'translate-y-0'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => setDockCollapsed((v) => !v)}
-          className="flex items-center gap-1 border-2 border-b-0 border-[#141923] bg-[#f8f6f0] px-3 py-1 text-[11px] font-bold text-[#141923] cursor-pointer"
-        >
-          {dockCollapsed ? (
-            <>
-              <ChevronUp className="h-3.5 w-3.5" />
-              <span>31 sehrni ochish</span>
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" />
-              <span>
-                {hud.teleportMode
-                  ? 'Istalgan joyga bosing — Teleportatsiya!'
-                  : hud.slashMode
-                    ? 'Sichqoncha bilan chiziq tortib saryog‘dek kesing'
-                    : `${activeSpell.nameUz}: ${activeSpell.descriptionUz}`}{' '}
-                · Yig&apos;ish (H)
-              </span>
-            </>
+        <div className="flex items-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDockCollapsed((v) => !v)}
+            className="flex items-center gap-1 border-2 border-b-0 border-[#141923] bg-[#f8f6f0] px-3 py-1 text-[11px] font-bold text-[#141923] cursor-pointer"
+          >
+            {dockCollapsed ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" />
+                <span>{SPELLS.length} sehrni ochish</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" />
+                <span>
+                  {hud.teleportMode
+                    ? 'Istalgan joyga chap bosing — Teleportatsiya!'
+                    : hud.slashMode
+                      ? 'Kesish faol: chap tugma bilan torting · o‘ng tugma — burilish'
+                      : hud.isFlying
+                        ? 'Uchish faol: WASD — uchish · Space — yuqoriga · Ctrl — pastga'
+                        : `${activeSpell.nameUz}: ${activeSpell.descriptionUz}`}{' '}
+                  · (H)
+                </span>
+              </>
+            )}
+          </button>
+
+          {!dockCollapsed && (
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'all', label: `Barchasi (${SPELLS.length})` },
+                  { id: 'anime', label: 'Anime' },
+                  { id: 'marvel', label: 'Marvel (12)' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSpellTab(tab.id)}
+                  className={`border-2 border-b-0 border-[#141923] px-2.5 py-1 text-[10px] font-extrabold cursor-pointer whitespace-nowrap ${
+                    spellTab === tab.id
+                      ? tab.id === 'marvel'
+                        ? 'bg-[#dc2626] text-white'
+                        : 'bg-[#141923] text-white'
+                      : 'bg-[#fdfbf6] text-[#141923] hover:bg-[#efeadd]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           )}
-        </button>
+        </div>
 
         <div className="comic-panel mb-2.5 flex max-w-[97vw] items-center gap-1.5 overflow-x-auto no-scrollbar px-2 py-1.5">
-          {SPELLS.map((spell) => {
-            const isActive = spell.id === hud.activeSpellId && !hud.slashMode;
+          {visibleSpells.map((spell) => {
+            const isActive =
+              (spell.id === 'flight_mode' && hud.isFlying) ||
+              (spell.id === hud.activeSpellId && !hud.slashMode);
             return (
               <button
                 key={spell.id}
                 type="button"
-                onClick={() => onSelectSpell(spell.id)}
-                onDoubleClick={() => onTriggerSpell(spell.id)}
+                onClick={() => {
+                  if (spell.id === 'flight_mode') {
+                    onToggleFlightMode();
+                  } else {
+                    onSelectSpell(spell.id);
+                  }
+                }}
+                onDoubleClick={() => {
+                  if (spell.id !== 'flight_mode') onTriggerSpell(spell.id);
+                }}
                 className={`comic-btn flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-left cursor-pointer ${
                   isActive
-                    ? 'bg-[#141923] text-[#f8f6f0]'
+                    ? spell.id.startsWith('marvel_')
+                      ? 'bg-[#b91c1c] text-white'
+                      : spell.id === 'flight_mode'
+                        ? 'bg-[#0284c7] text-white'
+                        : 'bg-[#141923] text-[#f8f6f0]'
                     : 'bg-[#fdfbf6] text-[#141923] hover:bg-[#efeadd]'
                 }`}
                 title={`${spell.nameUz} — ${spell.gestureNameUz}`}
@@ -358,7 +453,7 @@ export function ControlDock({
                   </span>
                   <span
                     className={`mt-0.5 text-[9px] whitespace-nowrap ${
-                      isActive ? 'text-[#cbd2df]' : 'text-[#555e6f]'
+                      isActive ? 'text-white/85' : 'text-[#555e6f]'
                     }`}
                   >
                     {spell.gestureShort}
@@ -377,10 +472,10 @@ export function ControlDock({
             <div className="flex items-center justify-between border-b-2 border-[#141923] pb-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-[#141923]">
-                  Boshqaruv, yurish va 31 ta anime sehri
+                  Boshqaruv, uchish, anime va 12 Marvel qahramoni ({SPELLS.length} sehr)
                 </h2>
                 <p className="text-xs text-[#4d5563]">
-                  Sichqoncha yoki qo‘lni ushlab turing — shar 500% gacha o‘sadi! Chap tugma bilan aylantirsangiz sehr yo‘qolmaydi. O‘ng tugma yoki Shift+chap tugma bilan chiziq tortib saryog‘dek kesing.
+                  Sichqonchaning o‘ng tugmasini bosib sursangiz kamera buriladi (o‘ngga/chapga). Chap tugma bilan o‘q / sehr otiladi — bosib tursangiz 500% gacha o‘sadi! Kesish uchun avval yuqoridagi «Kesish» tugmasini bosing (X). «Uchish» tugmasi (=) bilan osmonda erkin uching!
                 </p>
               </div>
               <button
@@ -394,7 +489,7 @@ export function ControlDock({
             </div>
 
             <div className="mt-3 border-2 border-[#141923] bg-[#efeadd] px-3 py-2 text-xs font-semibold text-[#141923]">
-              Klaviatura: WASD / ↑↓ — yurish · Q/E — burilish · Shift — yugurish · T — teleport · 🤙 — qo‘l bilan teleport · F/Y/L/; — Olov/Suv/Yer/Shamol · , / . / / / [ — 4 sehrli hayvon · ] — Qiyofadosh · Space — zarba · R — tiklash
+              Klaviatura: WASD / ↑↓ — yurish/uchish · = — Uchish · Space (uchganda) / Ctrl — ko‘tarilish/tushish · Q/E — burilish · Shift — tezlashtirish · T — teleport · X — kesish · R — tiklash
             </div>
 
             <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">

@@ -129,16 +129,36 @@ export class HandsImpactEngine {
   private shakeIntensity = 0;
   private fovKick = 0;
 
+  // Sky lighting refs & dramatic lightning sky-rise blackout + 1.0s whiteout sequence
+  private hemiLight!: THREE.HemisphereLight;
+  private sunLight!: THREE.DirectionalLight;
+  private rimLight!: THREE.DirectionalLight;
+  private readonly baseSkyColor = new THREE.Color('#95c4ee');
+  private readonly baseFogColor = new THREE.Color('#c8dff2');
+  private readonly nightSkyColor = new THREE.Color('#020308');
+  private stormPhaseTimer = 0;
+  private stormWhiteout = 0;
+  private stormSkyLift = 0;
+  private lastPushedWhiteout = -1;
+
+  // Free sky-flight mode ("uchush sehri")
+  private isFlying = false;
+  private flightAltitude = 64;
+
   // Aiming & Swipe Slash
   private pointerNdc = new THREE.Vector2(0, 0.08);
   private lastSwipeX = 0;
   private lastSwipeY = 0;
+  private rightPointerDown = false;
+  private lastTurnX = 0;
+  private lastTurnY = 0;
   private swipeAccum = 0;
   private isDrawingSlash = false;
   private slashStartX = 0;
   private slashStartY = 0;
   private swipeSlashCooldown = 0;
   private aimWorldTarget = new THREE.Vector3(0, 2, -6);
+  private cliffCutDamage = new Map<number, number>();
 
   // Hand tracking state
   private webcamAimX = 0;
@@ -252,26 +272,26 @@ export class HandsImpactEngine {
     this.camera = new THREE.PerspectiveCamera(54, width / height, 0.5, 15000);
     this.scene.add(this.camera);
 
-    const hemi = new THREE.HemisphereLight('#a6d1ff', '#6c8a47', 1.15);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight('#a6d1ff', '#6c8a47', 1.15);
+    this.scene.add(this.hemiLight);
 
-    const sun = new THREE.DirectionalLight('#fff2d2', 1.65);
-    sun.position.set(540, 780, 480);
-    sun.castShadow = !this.isSoftwareGl;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -1100;
-    sun.shadow.camera.right = 1100;
-    sun.shadow.camera.top = 1100;
-    sun.shadow.camera.bottom = -1100;
-    sun.shadow.camera.near = 40;
-    sun.shadow.camera.far = 2800;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.04;
-    this.scene.add(sun);
+    this.sunLight = new THREE.DirectionalLight('#fff2d2', 1.65);
+    this.sunLight.position.set(540, 780, 480);
+    this.sunLight.castShadow = !this.isSoftwareGl;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.left = -1100;
+    this.sunLight.shadow.camera.right = 1100;
+    this.sunLight.shadow.camera.top = 1100;
+    this.sunLight.shadow.camera.bottom = -1100;
+    this.sunLight.shadow.camera.near = 40;
+    this.sunLight.shadow.camera.far = 2800;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.04;
+    this.scene.add(this.sunLight);
 
-    const rim = new THREE.DirectionalLight('#a8d8ff', 0.55);
-    rim.position.set(-420, 260, -520);
-    this.scene.add(rim);
+    this.rimLight = new THREE.DirectionalLight('#a8d8ff', 0.55);
+    this.rimLight.position.set(-420, 260, -520);
+    this.scene.add(this.rimLight);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.village = buildAnimeVillage(maxAniso);
@@ -375,6 +395,7 @@ export class HandsImpactEngine {
 
   private handleWindowBlur = () => {
     this.pointerDown = false;
+    this.rightPointerDown = false;
     this.isDrawingSlash = false;
     this.keys.clear();
   };
@@ -411,26 +432,23 @@ export class HandsImpactEngine {
   }
 
   private handlePointerMove = (e: PointerEvent) => {
-    const dx = e.clientX - this.lastSwipeX;
-    const dy = e.clientY - this.lastSwipeY;
     this.lastSwipeX = e.clientX;
     this.lastSwipeY = e.clientY;
 
-    // While drawing a razor cut line (right-drag, Shift+left-drag, or slashMode), keep the line taut until release!
-    if (this.isDrawingSlash) {
+    // Right mouse button drag turns the camera smoothly anytime (even while left-button spell stays charged!)
+    if (this.rightPointerDown || (e.buttons & 2) !== 0) {
+      const tdx = e.clientX - this.lastTurnX;
+      const tdy = e.clientY - this.lastTurnY;
+      this.lastTurnX = e.clientX;
+      this.lastTurnY = e.clientY;
+      this.playerYaw += tdx * 0.006;
+      this.playerPitch = THREE.MathUtils.clamp(this.playerPitch - tdy * 0.004, -0.58, 0.35);
       this.updateAimFromEvent(e.clientX, e.clientY);
       return;
     }
 
-    // Normal left-drag (no Shift, outside slash/teleport):
-    // Turn camera right/left smoothly while KEEPING the spell charged and growing!
-    if (this.pointerDown && !this.slashMode && !this.teleportMode) {
-      this.playerYaw += dx * 0.006;
-      this.playerPitch = THREE.MathUtils.clamp(this.playerPitch - dy * 0.004, -0.58, 0.35);
-      this.updateAimFromEvent(e.clientX, e.clientY);
-      return;
-    }
-
+    this.lastTurnX = e.clientX;
+    this.lastTurnY = e.clientY;
     this.updateAimFromEvent(e.clientX, e.clientY);
   };
 
@@ -439,11 +457,25 @@ export class HandsImpactEngine {
     this.lastSwipeX = e.clientX;
     this.lastSwipeY = e.clientY;
     this.swipeAccum = 0;
-    this.isDrawingSlash = false;
 
-    const startLineSlash =
-      e.button === 2 || (e.button === 0 && (this.slashMode || e.shiftKey));
-    if (!startLineSlash && e.button !== 0) return;
+    // Right mouse button: turn camera (never interrupts left-button shooting/charging!)
+    if (e.button === 2) {
+      this.rightPointerDown = true;
+      this.lastTurnX = e.clientX;
+      this.lastTurnY = e.clientY;
+      try {
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore if capture is unsupported
+      }
+      return;
+    }
+
+    // Left mouse button: shoot/charge spell (or surgical cut when Kesish is enabled, or teleport)
+    if (e.button !== 0) return;
+
+    this.isDrawingSlash = false;
+    const startLineSlash = this.slashMode;
 
     try {
       this.renderer.domElement.setPointerCapture(e.pointerId);
@@ -454,7 +486,7 @@ export class HandsImpactEngine {
     this.updateAimFromEvent(e.clientX, e.clientY);
     this.pointerDown = true;
 
-    if (this.teleportMode && e.button === 0) {
+    if (this.teleportMode) {
       this.teleportToAim();
       return;
     }
@@ -473,7 +505,25 @@ export class HandsImpactEngine {
   };
 
   private handlePointerUp = (e?: PointerEvent) => {
-    if (e) {
+    if (e && e.button === 2) {
+      this.rightPointerDown = false;
+      if (!this.pointerDown) {
+        try {
+          if (this.renderer.domElement.hasPointerCapture(e.pointerId)) {
+            this.renderer.domElement.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    if (e?.type === 'pointercancel') {
+      this.rightPointerDown = false;
+    }
+
+    if (e && !this.rightPointerDown) {
       try {
         if (this.renderer.domElement.hasPointerCapture(e.pointerId)) {
           this.renderer.domElement.releasePointerCapture(e.pointerId);
@@ -482,7 +532,8 @@ export class HandsImpactEngine {
         // ignore
       }
     }
-    if (this.pointerDown) {
+
+    if (this.pointerDown && (!e || e.button === 0 || e.type === 'pointercancel')) {
       const wasDrawingSlash = this.isDrawingSlash;
       const endX = e ? e.clientX : this.lastSwipeX;
       const endY = e ? e.clientY : this.lastSwipeY;
@@ -491,15 +542,16 @@ export class HandsImpactEngine {
 
       if (wasDrawingSlash) {
         const lineLen = Math.hypot(endX - this.slashStartX, endY - this.slashStartY);
-        if (lineLen >= 10) {
+        if (lineLen >= 6) {
           this.performLineSlash(this.slashStartX, this.slashStartY, endX, endY);
         } else {
-          this.performSlashAtAim(0.35);
+          // Tiny tap leaves only a tiny surgical nick right where tapped!
+          this.performLineSlash(endX - 6, endY - 4, endX + 6, endY + 4);
         }
         return;
       }
 
-      // Always release the charged spell where you aimed, even after moving/turning!
+      // Release left mouse button to fire the charged spell right where aimed!
       if (!this.slashMode && !this.teleportMode && this.chargingSpellId) {
         this.releaseSpell(this.chargingSpellId, this.chargePower);
       }
@@ -606,16 +658,18 @@ export class HandsImpactEngine {
   }
 
   /**
-   * Surgical raycast line slice: casts 36 exact 3D rays strictly along (x1, y1) -> (x2, y2).
-   * ONLY the exact building, cliff/mountain, tree, or entity physically touched by the drawn line is sliced,
-   * leaving nearby untouched objects 100% intact!
+   * Surgical proportional raycast line slice:
+   * - Small cut leaves ONLY a small persistent dark scar right where touched (building/cliff stays standing).
+   * - Large cut (>=55–58% coverage) or repeated cuts reaching 0 HP cleanly butter-slice the target apart!
    */
   public performLineSlash(x1: number, y1: number, x2: number, y2: number) {
     this.camera.updateMatrixWorld();
     const rect = this.renderer.domElement.getBoundingClientRect();
     const w = rect.width || window.innerWidth;
     const h = rect.height || window.innerHeight;
+    const lineLenPx = Math.hypot(x2 - x1, y2 - y1);
     const angleRad = Math.atan2(y2 - y1, x2 - x1);
+    const sizeFactor = THREE.MathUtils.clamp(lineLenPx / 260, 0.14, 1.35);
 
     const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
     camRight.y = 0;
@@ -624,22 +678,22 @@ export class HandsImpactEngine {
     const swipeSign = x2 >= x1 ? 1 : -1;
     const sliceWorldDirX = camRight.x * swipeSign;
     const sliceWorldDirZ = camRight.z * swipeSign;
+    const defaultTangent = camRight.clone().multiplyScalar(swipeSign);
 
-    // Build exact mesh->owner lookup maps for active destructibles
     const targetGroups: THREE.Object3D[] = [];
-    const buildingOwner = new Map<THREE.Object3D, (typeof this.village.buildings)[number]>();
-    const cliffOwner = new Map<THREE.Object3D, (typeof this.village.cliffs)[number]>();
-    const treeOwner = new Map<THREE.Object3D, (typeof this.village.trees)[number]>();
+    const buildingOwner = new Map<THREE.Object3D, VillageWorld['buildings'][number]>();
+    const cliffOwner = new Map<THREE.Object3D, { cliff: VillageWorld['cliffs'][number]; idx: number }>();
+    const treeOwner = new Map<THREE.Object3D, VillageWorld['trees'][number]>();
 
     this.village.buildings.forEach((b) => {
       if (b.destroyed) return;
       targetGroups.push(b.group);
       b.group.traverse((obj) => buildingOwner.set(obj, b));
     });
-    this.village.cliffs.forEach((c) => {
+    this.village.cliffs.forEach((c, idx) => {
       if (c.sliced) return;
       targetGroups.push(c.group);
-      c.group.traverse((obj) => cliffOwner.set(obj, c));
+      c.group.traverse((obj) => cliffOwner.set(obj, { cliff: c, idx }));
     });
     this.village.trees.forEach((t) => {
       if (t.destroyed) return;
@@ -647,15 +701,21 @@ export class HandsImpactEngine {
       t.group.traverse((obj) => treeOwner.set(obj, t));
     });
 
-    const hitBuildings = new Map<(typeof this.village.buildings)[number], THREE.Vector3>();
-    const hitCliffs = new Map<(typeof this.village.cliffs)[number], THREE.Vector3>();
-    const hitTrees = new Map<(typeof this.village.trees)[number], THREE.Vector3>();
+    interface HitSpan {
+      firstPt: THREE.Vector3;
+      lastPt: THREE.Vector3;
+      normal: THREE.Vector3 | null;
+      hits: number;
+    }
+
+    const hitBuildings = new Map<VillageWorld['buildings'][number], HitSpan>();
+    const hitCliffs = new Map<number, { cliff: VillageWorld['cliffs'][number]; span: HitSpan }>();
+    const hitTrees = new Map<VillageWorld['trees'][number], THREE.Vector3>();
 
     let firstHitWorld: THREE.Vector3 | null = null;
     let lastHitWorld: THREE.Vector3 | null = null;
 
-    // 36 precise rays strictly along the exact drawn line segment!
-    const samples = 36;
+    const samples = Math.max(8, Math.min(48, Math.ceil(lineLenPx / 6)));
     for (let i = 0; i <= samples; i++) {
       const t = i / samples;
       const sx = x1 + (x2 - x1) * t;
@@ -671,17 +731,51 @@ export class HandsImpactEngine {
 
       const hit = hits[0];
       const hp = hit.point.clone();
+      let worldNormal: THREE.Vector3 | null = null;
+      if (hit.face) {
+        worldNormal = hit.face.normal
+          .clone()
+          .transformDirection(hit.object.matrixWorld)
+          .normalize();
+      }
       if (!firstHitWorld) firstHitWorld = hp;
       lastHitWorld = hp;
 
       const b = buildingOwner.get(hit.object);
-      if (b && !hitBuildings.has(b)) {
-        hitBuildings.set(b, hp);
+      if (b) {
+        const existing = hitBuildings.get(b);
+        if (existing) {
+          existing.lastPt.copy(hp);
+          existing.hits++;
+          if (worldNormal && !existing.normal) existing.normal = worldNormal;
+        } else {
+          hitBuildings.set(b, {
+            firstPt: hp.clone(),
+            lastPt: hp.clone(),
+            normal: worldNormal,
+            hits: 1,
+          });
+        }
         continue;
       }
-      const c = cliffOwner.get(hit.object);
-      if (c && !hitCliffs.has(c)) {
-        hitCliffs.set(c, hp);
+      const cEntry = cliffOwner.get(hit.object);
+      if (cEntry) {
+        const existing = hitCliffs.get(cEntry.idx);
+        if (existing) {
+          existing.span.lastPt.copy(hp);
+          existing.span.hits++;
+          if (worldNormal && !existing.span.normal) existing.span.normal = worldNormal;
+        } else {
+          hitCliffs.set(cEntry.idx, {
+            cliff: cEntry.cliff,
+            span: {
+              firstPt: hp.clone(),
+              lastPt: hp.clone(),
+              normal: worldNormal,
+              hits: 1,
+            },
+          });
+        }
         continue;
       }
       const tr = treeOwner.get(hit.object);
@@ -690,52 +784,145 @@ export class HandsImpactEngine {
       }
     }
 
-    // Blazing 3D cut ribbon directly between exact start & end world points!
-    const startWorld = firstHitWorld ?? this.screenPointToWorld(x1, y1, 320);
-    const endWorld = lastHitWorld ?? this.screenPointToWorld(x2, y2, 320);
-    this.vfx.spawnLineSlash(startWorld, endWorld);
+    // Proportional 3D cut ribbon strictly between exact drawn start & end points!
+    const startWorld = firstHitWorld ?? this.screenPointToWorld(x1, y1, 280);
+    const endWorld = lastHitWorld ?? this.screenPointToWorld(x2, y2, 280);
+    this.vfx.spawnLineSlash(startWorld, endWorld, lineLenPx);
 
     let slicedCount = 0;
+    let smallCutCount = 0;
     let hitAny = false;
 
-    // 1. Slice ONLY buildings physically touched by the drawn line — right at hitPoint!
-    hitBuildings.forEach((hitPoint, b) => {
-      b.hp = 0;
-      b.destroyed = true;
-      b.sliced = true;
-      b.sliceDirX = sliceWorldDirX;
-      b.sliceDirZ = sliceWorldDirZ;
+    // 1. Buildings: small cut -> persistent gash on exact spot; large/cumulative cut -> clean butter slice!
+    hitBuildings.forEach((span, b) => {
       hitAny = true;
-      slicedCount++;
-
-      this.vfx.spawnCutScar(hitPoint, angleRad, Math.max(18, b.radius * 1.45));
-      this.vfx.spawnBuildingDebris(
-        hitPoint,
-        b.roofColor,
-        b.wallColor,
-        b.isCastle ? 32 : 14,
-        1.35,
+      const midHit = span.firstPt.clone().add(span.lastPt).multiplyScalar(0.5);
+      const segVec = span.lastPt.clone().sub(span.firstPt);
+      const segmentWorldLen =
+        span.hits >= 2 && segVec.length() > 0.25
+          ? segVec.length()
+          : THREE.MathUtils.clamp(lineLenPx * 0.08, 1.4, Math.max(4, b.radius * 0.55));
+      const tangentDir = segVec.lengthSq() > 0.04 ? segVec : defaultTangent;
+      const coverage = THREE.MathUtils.clamp(
+        segmentWorldLen / Math.max(4, b.radius * 1.9),
+        0.06,
+        1.0,
       );
-      this.vfx.spawnDenseSmokePlume(
-        hitPoint,
-        b.isCastle ? 18 : 8,
-        '#1b1720',
-        '#5b4b52',
-        b.isCastle ? 1.35 : 0.85,
+      const dmg = Math.max(12, Math.round(coverage * 125));
+      const cutThickness = 0.26 + 0.42 * coverage;
+
+      this.vfx.spawnPersistentCutMark(
+        midHit,
+        span.normal,
+        tangentDir,
+        segmentWorldLen,
+        cutThickness,
         false,
       );
+
+      if (coverage < 0.58 && b.hp - dmg > 0) {
+        // Small surgical gash — building stays standing!
+        b.hp -= dmg;
+        smallCutCount++;
+        this.vfx.spawnSparks(midHit, '#ff2442', '#ffffff', Math.max(3, Math.round(coverage * 14)));
+        this.vfx.spawnBuildingDebris(
+          midHit,
+          b.roofColor,
+          b.wallColor,
+          Math.max(2, Math.round(coverage * 9)),
+          0.55 + coverage * 0.4,
+        );
+        this.vfx.spawnDenseSmokePlume(
+          midHit,
+          Math.max(1, Math.round(coverage * 4)),
+          '#1b1720',
+          '#5b4b52',
+          0.35 + coverage * 0.35,
+          false,
+        );
+      } else {
+        // Full surgical butter-slice!
+        b.hp = 0;
+        b.destroyed = true;
+        b.sliced = true;
+        b.sliceDirX = sliceWorldDirX;
+        b.sliceDirZ = sliceWorldDirZ;
+        slicedCount++;
+
+        this.vfx.spawnCutScar(midHit, angleRad, Math.max(10, segmentWorldLen * 1.15));
+        this.vfx.spawnBuildingDebris(
+          midHit,
+          b.roofColor,
+          b.wallColor,
+          b.isCastle ? 26 : 12,
+          1.2,
+        );
+        this.vfx.spawnDenseSmokePlume(
+          midHit,
+          b.isCastle ? 14 : 6,
+          '#1b1720',
+          '#5b4b52',
+          b.isCastle ? 1.15 : 0.78,
+          false,
+        );
+      }
     });
 
-    // 2. Slice ONLY mountains/cliffs physically touched by the drawn line!
-    hitCliffs.forEach((hitPoint, c) => {
-      c.sliced = true;
-      c.slideDirX = sliceWorldDirX;
-      c.slideDirZ = sliceWorldDirZ;
+    // 2. Cliffs/mountains: small scratch leaves persistent rock gash; full/cumulative cut slices mountain top!
+    hitCliffs.forEach(({ cliff: c, span }, idx) => {
       hitAny = true;
-      slicedCount++;
-      this.vfx.spawnCutScar(hitPoint, angleRad, Math.max(28, c.radius * 1.3));
-      this.vfx.spawnDenseSmokePlume(hitPoint, 24, '#232024', '#6d625a', 1.75, false);
-      this.vfx.spawnBuildingDebris(hitPoint, 0xbfa382, 0x6ea04a, 20, 1.45);
+      const midHit = span.firstPt.clone().add(span.lastPt).multiplyScalar(0.5);
+      const segVec = span.lastPt.clone().sub(span.firstPt);
+      const segmentWorldLen =
+        span.hits >= 2 && segVec.length() > 0.4
+          ? segVec.length()
+          : THREE.MathUtils.clamp(lineLenPx * 0.1, 1.8, Math.max(6, c.radius * 0.45));
+      const tangentDir = segVec.lengthSq() > 0.04 ? segVec : defaultTangent;
+      const coverage = THREE.MathUtils.clamp(
+        segmentWorldLen / Math.max(8, c.radius * 1.75),
+        0.05,
+        1.0,
+      );
+      const prevDmg = this.cliffCutDamage.get(idx) ?? 0;
+      const nextDmg = prevDmg + Math.max(10, Math.round(coverage * 120));
+      this.cliffCutDamage.set(idx, nextDmg);
+
+      this.vfx.spawnPersistentCutMark(
+        midHit,
+        span.normal,
+        tangentDir,
+        segmentWorldLen,
+        0.38 + 0.85 * coverage,
+        true,
+      );
+
+      if (coverage < 0.55 && nextDmg < 100) {
+        smallCutCount++;
+        this.vfx.spawnSparks(midHit, '#ff9f43', '#ffffff', Math.max(3, Math.round(coverage * 12)));
+        this.vfx.spawnBuildingDebris(
+          midHit,
+          0xbfa382,
+          0x6ea04a,
+          Math.max(2, Math.round(coverage * 8)),
+          0.6 + coverage * 0.4,
+        );
+        this.vfx.spawnDenseSmokePlume(
+          midHit,
+          Math.max(1, Math.round(coverage * 5)),
+          '#232024',
+          '#6d625a',
+          0.5 + coverage * 0.4,
+          false,
+        );
+      } else {
+        c.sliced = true;
+        c.slideDirX = sliceWorldDirX;
+        c.slideDirZ = sliceWorldDirZ;
+        slicedCount++;
+        this.vfx.spawnCutScar(midHit, angleRad, Math.max(18, segmentWorldLen * 1.2));
+        this.vfx.spawnDenseSmokePlume(midHit, 20, '#232024', '#6d625a', 1.55, false);
+        this.vfx.spawnBuildingDebris(midHit, 0xbfa382, 0x6ea04a, 18, 1.35);
+      }
     });
 
     // 3. Chop ONLY trees physically touched by the drawn line!
@@ -745,10 +932,10 @@ export class HandsImpactEngine {
       tr.fallDirZ = sliceWorldDirZ;
       hitAny = true;
       slicedCount++;
-      this.vfx.spawnSparks(hitPoint, '#ff2442', '#ffffff', 10);
+      this.vfx.spawnSparks(hitPoint, '#ff2442', '#ffffff', 6);
     });
 
-    // 4. Launch entities ONLY if the line actually crosses right over them (tight 14px tolerance)!
+    // 4. Launch entities ONLY if the line passes right over them (tight 8px tolerance)!
     this.village.entities.forEach((e) => {
       if (e.kind === 'bird') return;
       const p = e.position.clone().add(new THREE.Vector3(0, 4, 0)).project(this.camera);
@@ -756,31 +943,35 @@ export class HandsImpactEngine {
       const sx = rect.left + (p.x * 0.5 + 0.5) * w;
       const sy = rect.top + (-p.y * 0.5 + 0.5) * h;
       const d = this.distPointToSegment2D(sx, sy, x1, y1, x2, y2);
-      if (d <= 14) {
+      if (d <= 8) {
         e.scattered = true;
         e.state = 'launched';
-        e.vel.set(sliceWorldDirX * 42, 24 + Math.random() * 12, sliceWorldDirZ * 42);
+        const impulse = 18 + 28 * sizeFactor;
+        e.vel.set(sliceWorldDirX * impulse, 14 + 14 * sizeFactor, sliceWorldDirZ * impulse);
         hitAny = true;
       }
     });
 
     this.sound.playSwipeSlash();
-    window.setTimeout(() => {
-      this.sound.playSwipeSlash();
-    }, 95);
+    if (sizeFactor > 0.65) {
+      window.setTimeout(() => {
+        this.sound.playSwipeSlash();
+      }, 95);
+    }
 
-    this.castKick = 1.0;
-    this.slashAnimTimer = 0.45;
-    this.shakeIntensity = Math.min(2.6, this.shakeIntensity + 0.9 + Math.min(1.2, slicedCount * 0.14));
-    this.fovKick = Math.min(10, this.fovKick + 4.8);
+    this.castKick = 0.45 + 0.55 * sizeFactor;
+    this.slashAnimTimer = 0.3 + 0.16 * sizeFactor;
+    const shakeAdd = 0.15 + 0.72 * sizeFactor + Math.min(0.9, slicedCount * 0.14);
+    this.shakeIntensity = Math.min(2.4, this.shakeIntensity + shakeAdd);
+    this.fovKick = Math.min(9, this.fovKick + 1.2 + 3.4 * sizeFactor);
 
     if (this.inArenaMode && this.onArenaAttack) {
       const midWorld = startWorld.clone().add(endWorld).multiplyScalar(0.5);
-      this.onArenaAttack('crimson_slash', midWorld.x, midWorld.z, 2.0);
+      this.onArenaAttack('crimson_slash', midWorld.x, midWorld.z, 0.8 + sizeFactor * 1.2);
     }
 
-    if (hitAny) {
-      this.comboCount += Math.max(1, slicedCount);
+    if (slicedCount > 0) {
+      this.comboCount += slicedCount;
       const stats = this.getStats();
       const milestone = Math.floor(stats.pct / 25) * 25;
       if (milestone >= 25 && milestone > this.lastMilestone) {
@@ -789,17 +980,26 @@ export class HandsImpactEngine {
       }
     }
 
+    const label =
+      slicedCount > 0
+        ? `Aniq kesildi! (${slicedCount} ta)`
+        : smallCutCount > 0
+          ? 'Kichik kesildi!'
+          : hitAny
+            ? 'Kesildi!'
+            : 'Kesish izi!';
+
     this.impactCounter++;
     this.currentImpact = {
       id: this.impactCounter,
       style: 'crimson_cyan',
-      kanji: '斬!!',
-      spellNameUz: slicedCount > 0 ? `Aniq Kesildi! (${slicedCount} ta)` : 'Qizil Kesish!',
+      kanji: slicedCount > 0 ? '斬!!' : '切',
+      spellNameUz: label,
       animeTitle: 'Fukuma Mizushi · Kai',
-      voiceLine: 'Kai!',
+      voiceLine: slicedCount > 0 ? 'Kai!' : 'Shu!',
       accentColor: '#ff2442',
     };
-    this.impactClearTimer = 1.1;
+    this.impactClearTimer = slicedCount > 0 ? 1.05 : 0.65;
     this.pushHud(true);
   }
 
@@ -1110,6 +1310,64 @@ export class HandsImpactEngine {
     this.pushHud(true);
   }
 
+  public setFlightMode(on: boolean) {
+    this.sound.unlock();
+    if (this.isFlying === on) return;
+    this.isFlying = on;
+    if (on) {
+      this.flightAltitude = Math.max(this.eyeHeightOffset, 64);
+      this.targetEyeOffset = this.flightAltitude;
+      this.sound.playSpellVoice(SPELL_MAP.flight_mode);
+      const pPos = new THREE.Vector3(
+        this.playerX,
+        groundHeightAt(this.playerX, this.playerZ) + this.eyeHeightOffset - 2,
+        this.playerZ,
+      );
+      this.vfx.spawnShockRing(pPos, '#38bdf8', 18, false, 0.55);
+      this.vfx.spawnSparks(pPos, '#38bdf8', '#ffffff', 22);
+      this.fovKick = Math.min(12, this.fovKick + 6);
+      this.impactCounter++;
+      this.currentImpact = {
+        id: this.impactCounter,
+        style: 'wind_ink',
+        kanji: '飛翔!!',
+        spellNameUz: 'Uchish rejimi faol!',
+        animeTitle: 'Sky Flight · Osmonda yurish',
+        voiceLine: SPELL_MAP.flight_mode.voiceLine,
+        accentColor: '#38bdf8',
+      };
+      this.impactClearTimer = 1.35;
+    } else {
+      this.targetEyeOffset = CAMERA_PRESETS[this.viewMode].eyeOffset;
+      this.sound.playUiSelect();
+      this.impactCounter++;
+      this.currentImpact = {
+        id: this.impactCounter,
+        style: 'wind_ink',
+        kanji: '着地',
+        spellNameUz: 'Yerga tushilmoqda',
+        animeTitle: 'Sky Flight',
+        voiceLine: 'Touch down',
+        accentColor: '#38bdf8',
+      };
+      this.impactClearTimer = 0.9;
+    }
+    this.pushHud(true);
+  }
+
+  public toggleFlightMode() {
+    this.setFlightMode(!this.isFlying);
+  }
+
+  public adjustFlightAltitude(delta: number) {
+    if (!this.isFlying) {
+      this.setFlightMode(true);
+    }
+    this.flightAltitude = THREE.MathUtils.clamp(this.flightAltitude + delta, 14, 340);
+    this.targetEyeOffset = this.flightAltitude;
+    this.pushHud(false);
+  }
+
   public setCameraView(mode: CameraViewMode) {
     this.sound.playUiSelect();
     this.viewMode = mode;
@@ -1163,15 +1421,17 @@ export class HandsImpactEngine {
     if (state.slashSwipe) {
       if (this.teleportMode) {
         this.teleportToAim();
-      } else if (state.swipeStart && state.swipeEnd) {
-        const rect = this.renderer.domElement.getBoundingClientRect();
-        const sx = rect.left + state.swipeStart.x * rect.width;
-        const sy = rect.top + state.swipeStart.y * rect.height;
-        const ex = rect.left + state.swipeEnd.x * rect.width;
-        const ey = rect.top + state.swipeEnd.y * rect.height;
-        this.performLineSlash(sx, sy, ex, ey);
-      } else {
-        this.performSlashAtAim(Math.random() * 1.4 - 0.7);
+      } else if (this.slashMode) {
+        if (state.swipeStart && state.swipeEnd) {
+          const rect = this.renderer.domElement.getBoundingClientRect();
+          const sx = rect.left + state.swipeStart.x * rect.width;
+          const sy = rect.top + state.swipeStart.y * rect.height;
+          const ex = rect.left + state.swipeEnd.x * rect.width;
+          const ey = rect.top + state.swipeEnd.y * rect.height;
+          this.performLineSlash(sx, sy, ex, ey);
+        } else {
+          this.performSlashAtAim(Math.random() * 1.4 - 0.7);
+        }
       }
     }
 
@@ -1211,9 +1471,27 @@ export class HandsImpactEngine {
     this.castKick = 1.0;
     this.sound.updateChargeHum(false, 0);
 
+    // Flight spell toggles sky-walking directly!
+    if (id === 'flight_mode') {
+      this.toggleFlightMode();
+      return;
+    }
+
     this.sound.playSpellVoice(spell);
-    this.sound.playImpact(spell);
-    this.sound.playDebrisClatter();
+    if (id === 'lightning_blade' || id === 'marvel_thor') {
+      // Dramatic sky-rise blackout (0.0 -> 0.56s) -> 1.0s full blind whiteout -> smooth return!
+      this.stormPhaseTimer = 2.45;
+      this.stormWhiteout = 0;
+      this.lastPushedWhiteout = -1;
+      this.sound.playLightningGatherSound();
+      window.setTimeout(() => {
+        this.sound.playImpact(spell);
+        this.sound.playDebrisClatter();
+      }, 580);
+    } else {
+      this.sound.playImpact(spell);
+      this.sound.playDebrisClatter();
+    }
 
     this._handPos.set(0.2, -0.3, -1.6).applyMatrix4(this.camera.matrixWorld);
     const target = this.aimWorldTarget.clone();
@@ -1297,7 +1575,13 @@ export class HandsImpactEngine {
       spellId === 'beast_wolf' ||
       spellId === 'beast_dragon' ||
       spellId === 'beast_nine_tails' ||
-      spellId === 'beast_turtle';
+      spellId === 'beast_turtle' ||
+      spellId === 'marvel_thor' ||
+      spellId === 'marvel_hulk' ||
+      spellId === 'marvel_thanos' ||
+      spellId === 'marvel_antman' ||
+      spellId === 'marvel_ironman' ||
+      spellId === 'marvel_wanda';
 
     // 1. Buildings
     this.village.buildings.forEach((b) => {
@@ -1399,6 +1683,7 @@ export class HandsImpactEngine {
     this.sound.playUiSelect();
     this.village.reset();
     this.vfx.clearCraters();
+    this.cliffCutDamage.clear();
     this.comboCount = 0;
     this.lastMilestone = 0;
     this.chargingSpellId = null;
@@ -1464,6 +1749,8 @@ export class HandsImpactEngine {
       autoRotate: this.autoRotate,
       slashMode: this.slashMode,
       teleportMode: this.teleportMode,
+      isFlying: this.isFlying,
+      stormWhiteout: this.stormWhiteout,
       playerX: this.playerX,
       playerZ: this.playerZ,
       playerYaw: this.playerYaw,
@@ -1518,9 +1805,20 @@ export class HandsImpactEngine {
 
     this.playerYaw += turnInput * 1.55 * dt;
 
-    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 165 : 88;
+    const baseSpeed = this.isFlying ? 150 : 88;
+    const boostSpeed = this.isFlying ? 255 : 165;
+    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? boostSpeed : baseSpeed;
     const sinY = Math.sin(this.playerYaw);
     const cosY = Math.cos(this.playerYaw);
+
+    if (this.isFlying) {
+      if (this.keys.has('Space')) {
+        this.flightAltitude = Math.min(340, this.flightAltitude + 72 * dt);
+      }
+      if (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) {
+        this.flightAltitude = Math.max(14, this.flightAltitude - 72 * dt);
+      }
+    }
 
     const walkLen = Math.hypot(moveF, moveR);
     if (walkLen > 0.08) {
@@ -1532,15 +1830,95 @@ export class HandsImpactEngine {
       this.playerX = THREE.MathUtils.clamp(this.playerX, -bound, bound);
       this.playerZ = THREE.MathUtils.clamp(this.playerZ, -bound, bound);
 
-      this.isWalking = true;
-      this.walkBobPhase += dt * (speed > 110 ? 12 : 8.5);
-      this.footstepTimer -= dt;
-      if (this.footstepTimer <= 0) {
-        this.footstepTimer = speed > 110 ? 0.25 : 0.38;
-        this.sound.playFootstep(isPointOnRoad(this.playerX, this.playerZ));
+      if (this.isFlying) {
+        // Free pitch-following flight across the skies!
+        this.flightAltitude = THREE.MathUtils.clamp(
+          this.flightAltitude + Math.sin(this.playerPitch) * nf * speed * 0.72 * dt,
+          14,
+          340,
+        );
+        this.isWalking = false;
+      } else {
+        this.isWalking = true;
+        this.walkBobPhase += dt * (speed > 110 ? 12 : 8.5);
+        this.footstepTimer -= dt;
+        if (this.footstepTimer <= 0) {
+          this.footstepTimer = speed > 110 ? 0.25 : 0.38;
+          this.sound.playFootstep(isPointOnRoad(this.playerX, this.playerZ));
+        }
       }
     } else {
       this.isWalking = false;
+    }
+
+    if (this.isFlying) {
+      this.targetEyeOffset = this.flightAltitude;
+    }
+
+    // 1.1 Lightning Sky-Rise Blackout -> 1.0 Full Second Whiteout -> Smooth Restore!
+    let stormHudDirty = false;
+    if (this.stormPhaseTimer > 0) {
+      this.stormPhaseTimer = Math.max(0, this.stormPhaseTimer - dt);
+      const age = 2.45 - this.stormPhaseTimer; // 0 -> 2.45s
+      let darkness = 0;
+      let targetWhite = 0;
+      let targetLift = 0;
+
+      if (age < 0.56) {
+        // Rise rapidly into the sky while the sky turns pitch black!
+        const t = age / 0.56;
+        const ease = t * t * (3 - 2 * t);
+        darkness = ease;
+        targetLift = ease * 72;
+        targetWhite = t > 0.88 ? (t - 0.88) / 0.12 : 0;
+      } else if (age < 1.56) {
+        // 1 FULL SECOND complete blind-whiteout flash!
+        darkness = 1.0;
+        targetLift = 72;
+        targetWhite = 1.0;
+      } else {
+        // Fade smoothly back to crisp anime daylight & glide down!
+        const t = Math.min(1, (age - 1.56) / 0.89);
+        const ease = 1 - Math.pow(1 - t, 2.2);
+        darkness = 1 - ease;
+        targetLift = (1 - ease) * 72;
+        targetWhite = 1 - ease;
+      }
+
+      this.stormSkyLift = THREE.MathUtils.damp(this.stormSkyLift, targetLift, 11, dt);
+      this.stormWhiteout = targetWhite;
+
+      if (this.scene.background instanceof THREE.Color) {
+        this.scene.background.copy(this.baseSkyColor).lerp(this.nightSkyColor, darkness);
+      }
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.copy(this.baseFogColor).lerp(this.nightSkyColor, darkness);
+      }
+      this.hemiLight.intensity = THREE.MathUtils.lerp(1.15, 0.08, darkness);
+      this.sunLight.intensity = THREE.MathUtils.lerp(1.65, 0.05, darkness);
+      this.rimLight.intensity = THREE.MathUtils.lerp(0.55, 0.06, darkness);
+
+      if (Math.abs(this.stormWhiteout - this.lastPushedWhiteout) > 0.02 || this.stormPhaseTimer === 0) {
+        this.lastPushedWhiteout = this.stormWhiteout;
+        stormHudDirty = true;
+      }
+
+      if (this.stormPhaseTimer === 0) {
+        this.stormWhiteout = 0;
+        this.stormSkyLift = 0;
+        if (this.scene.background instanceof THREE.Color) {
+          this.scene.background.copy(this.baseSkyColor);
+        }
+        if (this.scene.fog instanceof THREE.FogExp2) {
+          this.scene.fog.color.copy(this.baseFogColor);
+        }
+        this.hemiLight.intensity = 1.15;
+        this.sunLight.intensity = 1.65;
+        this.rimLight.intensity = 0.55;
+        stormHudDirty = true;
+      }
+    } else if (this.stormSkyLift > 0.05) {
+      this.stormSkyLift = THREE.MathUtils.damp(this.stormSkyLift, 0, 6, dt);
     }
 
     // Player flying knockback physics when hit by opponent spell
@@ -1783,7 +2161,7 @@ export class HandsImpactEngine {
 
     this.camera.position.set(
       this.playerX + sx,
-      groundY + this.eyeHeightOffset + this.playerAirY + bobY + sy,
+      groundY + this.eyeHeightOffset + this.playerAirY + this.stormSkyLift + bobY + sy,
       this.playerZ,
     );
 
@@ -2044,7 +2422,9 @@ export class HandsImpactEngine {
       }
     }
 
-    if (this.chargingSpellId || this.impactClearTimer > 0 || this.isWalking) {
+    if (stormHudDirty) {
+      this.pushHud(true);
+    } else if (this.chargingSpellId || this.impactClearTimer > 0 || this.isWalking) {
       this.pushHud(false);
     }
 

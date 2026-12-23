@@ -29,7 +29,20 @@ export type SpellId =
   | 'beast_dragon'
   | 'beast_nine_tails'
   | 'beast_turtle'
-  | 'shadow_clone';
+  | 'shadow_clone'
+  | 'flight_mode'
+  | 'marvel_ironman'
+  | 'marvel_thor'
+  | 'marvel_hulk'
+  | 'marvel_cap'
+  | 'marvel_strange'
+  | 'marvel_wanda'
+  | 'marvel_spiderman'
+  | 'marvel_panther'
+  | 'marvel_thanos'
+  | 'marvel_antman'
+  | 'marvel_wolverine'
+  | 'marvel_groot';
 
 export type HandPoseId =
   | 'idle'
@@ -147,6 +160,9 @@ export interface HudSnapshot {
   playerX: number;
   playerZ: number;
   playerYaw: number;
+  isFlying: boolean;
+  /** Full-screen blind white flash opacity (0..1) for the 1s lightning whiteout cinematic */
+  stormWhiteout: number;
 }
 
 export interface TeleportLandmark {
